@@ -298,7 +298,10 @@ export class CityLife {
   }
 
   release(area) {
-    if (this.cricket && this.cricket.area === area) this.cricket = null;
+    if (this.cricket && this.cricket.area === area) {
+      if (this.batting) this.endBatting();
+      this.cricket = null;
+    }
     for (const m of area.extra || []) this.game.scene.remove(m);
     for (const p of area.people) {
       this.game.scene.remove(p.mesh);
@@ -382,7 +385,7 @@ export class CityLife {
           continue;
         }
       }
-      if (d > 70) {
+      if (d > 70 || (this.batting && this.cricket && p === this.cricket.bat)) {
         p.mesh.visible = false;
         continue;
       }
@@ -437,6 +440,122 @@ export class CityLife {
     this.updateCricket(dt, me);
   }
 
+  // the player takes the bat for one over of six balls
+  startBatting() {
+    const c = this.cricket;
+    const g = this.game;
+    if (!c) return;
+    const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
+    this.batting = { balls: 0, runs: 0, last: '', swung: false };
+    c.bat.mesh.visible = false;
+    c.phase = 'runup';
+    c.t = 2.5;
+    const w = g.walker;
+    w.pos.x = c.s.x + fx * c.L / 2;
+    w.pos.z = c.s.z + fz * c.L / 2;
+    w.vel = { x: 0, y: 0, z: 0 };
+    g.cam.yaw = c.yaw + Math.PI;
+    g.ui.toast(g.input.touch ? 'Tap Jump just as the ball reaches you.' : 'Press Space just as the ball reaches you.', 'good', 4000);
+  }
+
+  endBatting() {
+    const g = this.game;
+    const b = this.batting;
+    const c = this.cricket;
+    this.batting = null;
+    if (c) c.bat.mesh.visible = true;
+    if (!b) return;
+    g.ui.toast(`${b.runs} run${b.runs === 1 ? '' : 's'} off ${b.balls} ball${b.balls === 1 ? '' : 's'}.${b.runs >= 20 ? ' The street goes wild!' : ''}`, 'good', 5000);
+    if (b.runs > 0) {
+      g.addMoney(b.runs * 10, 'gully cricket');
+      g.activities.xp(10 + b.runs * 3, 'Gully cricket');
+    }
+    g.activities.bump('cricket', b.runs);
+  }
+
+  // where the batter stands, facing the bowler
+  crease() {
+    const c = this.cricket;
+    const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
+    return { x: c.s.x + fx * c.L / 2, z: c.s.z + fz * c.L / 2, yaw: c.yaw + Math.PI };
+  }
+
+  swing() {
+    const c = this.cricket;
+    const b = this.batting;
+    if (!c || !b || b.swung) return;
+    b.swingT = 0.35;
+    if (c.phase !== 'ball') return;
+    b.swung = true;
+    const k = 1 - c.t / 0.7;
+    const q = 1 - Math.abs(k - 0.95) / 0.22;
+    if (q <= 0) return; // too early or too late: the ball goes past
+    this.hitBall(Math.min(1, q));
+  }
+
+  hitBall(q) {
+    const c = this.cricket;
+    const a = c.yaw + Math.PI + (Math.random() - 0.5) * (0.4 + (1 - q) * 1.8);
+    const sp = this.batting ? 8 + q * 20 : 9 + Math.random() * 10;
+    c.vx = Math.sin(a) * sp;
+    c.vz = Math.cos(a) * sp;
+    c.vy = this.batting ? 2 + q * 10 : 3 + Math.random() * 7;
+    c.bx = c.ball.position.x;
+    c.by = c.ball.position.y;
+    c.bz = c.ball.position.z;
+    c.hitFrom = { x: c.bx, z: c.bz };
+    c.firstBounce = null;
+    c.phase = 'hit';
+    c.t = this.batting ? 4 : 7;
+    const s = this.game.sound;
+    if (s && s.ok) s.tone(this.batting ? 700 + q * 500 : 900, 0.06, 'square', this.batting ? 0.12 : 0.05);
+    // nearest fielder goes after it
+    let best = null, bd = Infinity;
+    for (const f of c.fielders) {
+      const d = Math.hypot(f.x - (c.bx + c.vx), f.z - (c.bz + c.vz));
+      if (d < bd) {
+        bd = d;
+        best = f;
+      }
+    }
+    c.chaser = best;
+  }
+
+  // runs for the ball that has just finished
+  scoreBall() {
+    const c = this.cricket;
+    const b = this.batting;
+    if (!b) return;
+    let runs = 0, word = 'Dot ball';
+    if (c.hitFrom) {
+      const far = Math.hypot(c.bx - c.hitFrom.x, c.bz - c.hitFrom.z);
+      const fly = c.firstBounce ? Math.hypot(c.firstBounce.x - c.hitFrom.x, c.firstBounce.z - c.hitFrom.z) : far;
+      if (fly > 30) [runs, word] = [6, 'SIX!'];
+      else if (far > 28) [runs, word] = [4, 'FOUR!'];
+      else if (far > 18) [runs, word] = [2, 'Two runs'];
+      else if (far > 7) [runs, word] = [1, 'A single'];
+      else word = 'Blocked';
+    } else word = Math.random() < 0.3 ? 'Swing and a miss!' : 'Dot ball';
+    b.runs += runs;
+    b.balls++;
+    b.last = word;
+    const g = this.game;
+    if (runs >= 4) {
+      g.ui.center(word, 1400);
+      g.sound.play('win');
+      for (const f of c.fielders) this.say(f, 1, 1.5);
+    } else g.ui.toast(word, runs ? 'good' : '', 1600);
+    c.hitFrom = null;
+    b.swung = false;
+    if (b.balls >= 6) this.endBatting();
+  }
+
+  battingObjective() {
+    const b = this.batting;
+    if (!b) return null;
+    return { title: `Gully cricket · ${b.runs} runs`, text: `Ball ${Math.min(6, b.balls + 1)} of 6. ${this.game.input.touch ? 'Tap Jump' : 'Press Space'} as the ball arrives. Walk away to stop.` };
+  }
+
   // a little game of cricket: run-up, bowl, hit, someone fetches it
   updateCricket(dt, me) {
     const c = this.cricket;
@@ -462,6 +581,17 @@ export class CityLife {
         c.bx = bowl.x;
         c.bz = bowl.z;
         c.by = gy + 2;
+      }
+    } else if (c.phase === 'ball' && this.batting) {
+      // the ball comes on past the crease until you swing or it's gone
+      const k = 1 - c.t / 0.7;
+      c.ball.position.set(s.x - fx * L / 2 + fx * L * k, gy + 2 - Math.min(k, 1) * 1.4 + Math.sin(Math.min(k, 1) * Math.PI) * 0.3, s.z - fz * L / 2 + fz * L * k);
+      pose(bowl, 'idle');
+      if (k > 1.25) {
+        c.hitFrom = null;
+        this.scoreBall();
+        c.phase = 'return';
+        c.t = 2;
       }
     } else if (c.phase === 'ball') {
       const k = 1 - c.t / 0.7;
@@ -500,6 +630,7 @@ export class CityLife {
       c.by += c.vy * dt;
       const g = groundHeight(c.bx, c.bz) + 0.12;
       if (c.by < g) {
+        if (!c.firstBounce) c.firstBounce = { x: c.bx, z: c.bz };
         c.by = g;
         c.vy = Math.abs(c.vy) * 0.35;
         c.vx *= 0.8;
@@ -519,6 +650,7 @@ export class CityLife {
       }
       if (c.t <= 0) {
         if (Math.random() < 0.25) this.say(f || bat, 1, 1.5);
+        if (this.batting) this.scoreBall();
         c.phase = 'return';
         c.t = 3;
       }
@@ -686,6 +818,8 @@ export class CityLife {
   interaction(p) {
     const g = this.game;
     if (g.driving) return null;
+    const c = this.cricket;
+    if (c && !this.batting && Math.hypot(c.bat.x - p.x, c.bat.z - p.z) < 2.6) return { label: 'Ask to bat (one over)', use: () => this.startBatting() };
     let best = null, bd = 2.4;
     for (const q of this.people) {
       if (q.down > 0 || !q.mesh.visible) continue;

@@ -111,6 +111,7 @@ export class Activities {
     }
   }
   bump(id, n = 1) {
+    if (this.game.stories) this.game.stories.onBump(id, n);
     this.ensureDaily();
     const d = this.game.save.daily;
     if (!d.ids.includes(id) || d.done.includes(id)) return;
@@ -177,6 +178,8 @@ export class Activities {
     }
     const tr = g.trains.interaction(p);
     if (tr) return tr;
+    const sto = g.stories && g.stories.interaction(p);
+    if (sto) return sto;
     const lf = g.life && g.life.interaction(p);
     if (lf) return lf;
     // buildings close by
@@ -1113,7 +1116,7 @@ export class Activities {
     if (!g.driving && !g.riding) this.walked = (this.walked || 0) + g.walker.speed * dt;
     if (!this.job && (!this.round || this.round.phase === 'idle' || this.round.phase === 'results')) {
       const tut = this.tutorial();
-      g.ui.objective(tut);
+      g.ui.objective(tut || (g.stories && g.stories.objective()));
     }
     // drift and air for challenges
     if (g.driving) {

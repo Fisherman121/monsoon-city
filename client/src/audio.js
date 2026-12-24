@@ -167,6 +167,16 @@ export class Sound {
       case 'chat':
         this.tone(1200, 0.05, 'sine', 0.05);
         break;
+      case 'temple':
+        // a brass bell: a low ring with a bright strike, struck twice
+        for (const d of [0, 0.45]) {
+          const v = d ? 0.6 : 1;
+          this.tone(698, 2.2, 'sine', 0.11 * v, 0, d);
+          this.tone(1047, 1.6, 'sine', 0.05 * v, 0, d);
+          this.tone(1661, 0.9, 'triangle', 0.025 * v, 0, d);
+          this.tone(2790, 0.25, 'sine', 0.03 * v, 0, d);
+        }
+        break;
       case 'bell':
         this.tone(1568, 0.6, 'sine', 0.08);
         this.tone(2093, 0.5, 'sine', 0.05, 0, 0.02);

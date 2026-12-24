@@ -82,7 +82,26 @@ export class Activities {
   level() {
     return levelFromXp(this.totalXp()).level;
   }
+  // a quiet moment at a roadside shrine: a little extra XP for a while
+  ringBell(pr) {
+    const g = this.game;
+    g.sound.play('temple');
+    const now = performance.now();
+    if ((this.blessUntil || 0) > now) {
+      g.ui.toast('The bell rings out over the market.', '', 2200);
+      return;
+    }
+    if ((this.blessCd || 0) > now) {
+      g.ui.toast('The bell rings out over the market.', '', 2200);
+      return;
+    }
+    this.blessUntil = now + 5 * 60e3;
+    this.blessCd = now + 15 * 60e3;
+    g.ui.toast('You feel lucky: 20% extra XP for the next 5 minutes.', 'good', 4500);
+  }
+
   xp(n, why) {
+    if ((this.blessUntil || 0) > performance.now()) n *= 1.2;
     const s = this.game.save;
     const before = this.level();
     s.xp = (s.xp || 0) + Math.round(n);
@@ -119,6 +138,7 @@ export class Activities {
     const today = dayKey(Date.now());
     const v = (s.visit = s.visit || { key: '', streak: 0, best: 0 });
     if (v.key === today) return;
+    const first = !v.key;
     const yesterday = dayKey(Date.now() - 864e5);
     v.streak = v.key === yesterday ? v.streak + 1 : 1;
     v.best = Math.max(v.best || 0, v.streak);
@@ -127,7 +147,7 @@ export class Activities {
     const cash = 150 * day;
     g.addMoney(cash, 'daily visit');
     this.xp(20 * day, 'Daily visit');
-    g.ui.toast(v.streak > 1 ? `Day ${v.streak} in a row in Monsoon City: ₹${cash}` : `Welcome back: ₹${cash} for today’s visit. Come back tomorrow for more.`, 'good', 5000);
+    g.ui.toast(v.streak > 1 ? `Day ${v.streak} in a row in Monsoon City: ₹${cash}` : first ? `Daily reward: ₹${cash}. Come back tomorrow for ₹${cash * 2}.` : `Welcome back: ₹${cash} for today’s visit. Come back tomorrow for more.`, 'good', 5000);
     saveGame(s, true);
   }
   bump(id, n = 1) {
@@ -229,7 +249,7 @@ export class Activities {
           }
         }
         for (const pr of c.props) {
-          if (pr.t !== 'busstop' && pr.t !== 'stall' && pr.t !== 'atm') continue;
+          if (pr.t !== 'busstop' && pr.t !== 'stall' && pr.t !== 'atm' && pr.t !== 'shrine') continue;
           const d = Math.hypot(p.x - pr.x, p.z - pr.z);
           if (d < 3.5 && d < bd + 1) {
             best = { prop: pr, kind: pr.t };
@@ -256,6 +276,7 @@ export class Activities {
     if (best.kind === 'busstop') return { label: 'Take the bus (₹30)', use: () => this.busMenu() };
     if (best.kind === 'stall') return { label: 'Buy a snack (₹20)', use: () => this.snack('Street stall') };
     if (best.kind === 'atm') return { label: 'Use the ATM', use: () => this.atm() };
+    if (best.kind === 'shrine') return { label: 'Ring the shrine bell', use: () => this.ringBell(best.prop) };
     const b = best.b;
     if (b.style === 'glass' || b.style === 'tower') return { label: 'Take the lift to the roof', use: () => this.lift(b) };
     if (b.style === 'lighthouse') return { label: 'Climb the lighthouse', use: () => this.teleport(b.x + 2.6, b.z, b.top + 0.05) };

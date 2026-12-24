@@ -115,6 +115,19 @@ class Game {
     });
     markQ();
     $('howbtn').addEventListener('click', () => $('howto').classList.remove('hidden'));
+    // what's new: opens by itself once per update
+    const NEW_ID = 'dec25';
+    $('newbtn').addEventListener('click', () => $('whatsnew').classList.remove('hidden'));
+    $('newclose').addEventListener('click', () => $('whatsnew').classList.add('hidden'));
+    $('whatsnew').addEventListener('click', (e) => {
+      if (e.target.id === 'whatsnew') $('whatsnew').classList.add('hidden');
+    });
+    try {
+      if (localStorage.getItem('monsoon-city-new') !== NEW_ID && localStorage.getItem('monsoon-city-save-v1')) $('whatsnew').classList.remove('hidden');
+      localStorage.setItem('monsoon-city-new', NEW_ID);
+    } catch {
+      /* private mode */
+    }
     $('howclose').addEventListener('click', () => $('howto').classList.add('hidden'));
     $('howto').addEventListener('click', (e) => {
       if (e.target.id === 'howto') $('howto').classList.add('hidden');

@@ -5,6 +5,8 @@ import { VEH_CODES, ANIMS, SEND_HZ, PROTOCOL, cleanName } from '../../shared/pro
 import { makePerson, animatePerson, makeVehicle, VEHICLES, SKIN_TONES, HAIR } from './models.js';
 import { makeNameTag } from './textures.js';
 import { support } from './physics.js';
+
+const GREET = new Set(['wave', 'namaste', 'dance']);
 import { el } from './ui.js';
 
 const DEFAULT_SERVER = import.meta.env.VITE_SERVER_URL || 'wss://monsoon-city-server.onrender.com';
@@ -225,7 +227,9 @@ export class Net {
       if (p.buf.length > 20) p.buf.shift();
     }
     p.veh = VEH_CODES[vc] || '';
+    const was = p.anim;
     p.anim = ANIMS[an] || 'idle';
+    if (p.anim !== was && GREET.has(p.anim)) this.game.onRemoteGreet && this.game.onRemoteGreet(p);
     p.on = on || '';
     p.seat = seat || 0;
     p.flags = flags || 0;

@@ -321,6 +321,35 @@ class Game {
       this.life.onPlayerWave(this.focus);
       this.traffic.onPlayerWave(this.focus);
     } else if (kind === 'dance') this.life.onPlayerDance(this.focus);
+    // answering another player who just greeted you nearby
+    const f = this.focus;
+    for (const p of this.net.players.values()) {
+      if (p.veh || Math.hypot(p.x - f.x, p.z - f.z) > 7) continue;
+      const theirs = p.emoteT > 0 ? 'wave' : p.anim;
+      const recent = p.greetAt && performance.now() - p.greetAt < 6000;
+      if (!recent && theirs !== kind) continue;
+      this.greeted = this.greeted || new Map();
+      if ((this.greeted.get(p.id) || 0) > performance.now()) continue;
+      this.greeted.set(p.id, performance.now() + 60000);
+      const what = kind === 'dance' ? `You and ${p.name} danced together` : kind === 'namaste' ? `You and ${p.name} exchanged a namaste` : `You and ${p.name} waved to each other`;
+      this.ui.toast(what, 'good', 3500);
+      this.activities.xp(25, 'Friendly');
+      this.save.stats = this.save.stats || {};
+      this.save.stats.greets = (this.save.stats.greets || 0) + 1;
+      break;
+    }
+  }
+
+  // another player started a wave, namaste or dance close by
+  onRemoteGreet(p) {
+    if (this.driving || this.riding) return;
+    const f = this.focus;
+    if (Math.hypot(p.x - f.x, p.z - f.z) > 7) return;
+    p.greetAt = performance.now();
+    if ((this.greeted && this.greeted.get(p.id)) > performance.now()) return;
+    const word = p.anim === 'dance' ? 'is dancing next to you' : p.anim === 'namaste' ? 'greets you with a namaste' : 'waves at you';
+    const how = matchMedia('(pointer: coarse)').matches ? 'tap Emote' : 'press 1 to 4';
+    this.ui.toast(`${p.name} ${word}. ${how[0].toUpperCase() + how.slice(1)} to answer.`, '', 4000);
   }
 
   resize() {

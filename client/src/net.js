@@ -248,7 +248,7 @@ export class Net {
         anim = 6;
       } else {
         const w = g.walker;
-        anim = Math.max(0, ANIMS.indexOf(g.emoteT > 0 ? 'wave' : w.pose));
+        anim = Math.max(0, ANIMS.indexOf(g.emoteT > 0 ? g.emoteKind || 'wave' : w.pose));
         sp = w.speed;
       }
       this.send({ t: 's', p: [Math.round(f.x * 10), Math.round(f.y * 10), Math.round(f.z * 10), Math.round(yaw * 100), veh, Math.round(sp * 10), anim] });
@@ -488,7 +488,7 @@ export class Net {
           g.ui.togglePhone(false);
           g.ui.toast(`You meet up with ${p.name}.`, 'good');
           this.send({ t: 'emote', e: 'wave' });
-          setTimeout(() => (g.emoteT = 2), 400);
+          setTimeout(() => g.doEmote('wave'), 400);
         } }, 'Meet up')));
       }
       body.append(card);

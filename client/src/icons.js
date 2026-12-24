@@ -16,6 +16,9 @@ export const ICONS = {
   chat: P('M4 5h16v11H9l-5 4z'),
   cam: P('M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 110 6 3 3 0 010-6'),
   wave: P('M8 13V6a1.5 1.5 0 013 0v5M11 11V4a1.5 1.5 0 013 0v7M14 11V5.5a1.5 1.5 0 013 0V14c0 4-3 7-6.5 7S5 18 4 15l-1-3a1.5 1.5 0 012.6-1.4L8 13'),
+  namaste: P('M12 3c-1 0-2 2-2 5v6l-3 4M12 3c1 0 2 2 2 5v6l3 4M12 3v13M5 21h14'),
+  dance: P('M9 18V5l10-2v13M9 18a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0zM19 16a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z'),
+  sit: P('M10 5a2 2 0 104 0 2 2 0 00-4 0M11 9h3l1 6H8M8 15l-3 5M15 15h4l1 5'),
 };
 
 // Set a touch button's icon and label, touching the DOM only when it changes.

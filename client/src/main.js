@@ -53,7 +53,21 @@ class Game {
     this.canvas = $('game');
     this.input = new Input(this.canvas, $('touch'));
     if (this.input.touch) document.body.classList.add('touch');
-    for (const [id, icon, label] of [['tb-jump', 'jump', 'Jump'], ['tb-enter', 'enter', 'Get in'], ['tb-sprint', 'run', 'Run'], ['tb-horn', 'horn', 'Horn'], ['tb-phone', 'phone', 'Phone'], ['tb-chat', 'chat', 'Chat'], ['tb-wave', 'wave', 'Wave'], ['tb-cam', 'cam', 'View']]) setButton($(id), icon, label);
+    for (const [id, icon, label] of [['tb-jump', 'jump', 'Jump'], ['tb-enter', 'enter', 'Get in'], ['tb-sprint', 'run', 'Run'], ['tb-horn', 'horn', 'Horn'], ['tb-phone', 'phone', 'Phone'], ['tb-chat', 'chat', 'Chat'], ['tb-wave', 'wave', 'Emote'], ['tb-cam', 'cam', 'View']]) setButton($(id), icon, label);
+    // emote picker under the top buttons
+    const EMOTES = { wave: ['wave', 'Wave'], namaste: ['namaste', 'Namaste'], dance: ['dance', 'Dance'], sitg: ['sit', 'Sit'] };
+    for (const b of document.querySelectorAll('#emotes [data-emote]')) {
+      const k = b.dataset.emote;
+      setButton(b, EMOTES[k][0], EMOTES[k][1]);
+      const pick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        $('emotes').classList.add('hidden');
+        this.doEmote(k);
+      };
+      b.addEventListener('touchstart', pick, { passive: false });
+      b.addEventListener('mousedown', pick);
+    }
     this.clock = new THREE.Clock();
     this.timeOffset = 0; // server time - local time
     this.vehicles = [];
@@ -259,6 +273,17 @@ class Game {
     return m;
   }
 
+  doEmote(kind) {
+    if (this.driving || this.riding) return;
+    this.emoteKind = kind;
+    this.emoteT = kind === 'wave' ? 2 : kind === 'namaste' ? 2.4 : 60;
+    if (kind === 'wave') this.net.emote('wave');
+    if (kind === 'wave' || kind === 'namaste') {
+      this.life.onPlayerWave(this.focus);
+      this.traffic.onPlayerWave(this.focus);
+    } else if (kind === 'dance') this.life.onPlayerDance(this.focus);
+  }
+
   resize() {
     this.camera.aspect = window.innerWidth / window.innerHeight;
     // upright phones see more around them with a wider vertical view
@@ -392,6 +417,8 @@ class Game {
   }
 
   enterVehicle(ent) {
+    this.emoteT = 0;
+    $('emotes').classList.add('hidden');
     if (ent.flat) {
       // swap in the full model with turning wheels
       const full = makeVehicle(ent.type, ent.paint);
@@ -529,7 +556,9 @@ class Game {
         umb.position.y = w.gliding ? 0.75 : 0;
         umb.scale.setScalar(w.gliding ? 1.8 : 1);
       }
-      animatePerson(this.person, this.emoteT > 0 ? 'wave' : w.pose, w.speed, dt);
+      // moving ends a dance or getting up from the ground
+      if (this.emoteT > 0 && this.emoteKind !== 'wave' && (w.speed > 0.6 || w.mode !== 'walk' || this.input.jumpHeld)) this.emoteT = 0;
+      animatePerson(this.person, this.emoteT > 0 ? this.emoteKind : w.pose, w.speed, dt);
       if (this.emoteT > 0) this.emoteT -= dt;
       if (w.jumped && w.vel.y > 6) {
         this.sound.play('jump');
@@ -537,11 +566,11 @@ class Game {
       }
       this.playerFacing = w.yaw;
       if (act.emote) {
-        this.emoteT = 2;
-        this.net.emote('wave');
-        this.life.onPlayerWave(this.focus);
-        this.traffic.onPlayerWave(this.focus);
+        // on a phone the Wave button opens the emote picker
+        if (this.input.touch) $('emotes').classList.toggle('hidden');
+        else this.doEmote('wave');
       }
+      if (act.pick) this.doEmote(act.pick);
       if (act.horn) this.honk();
       this.shadow.position.set(w.pos.x, support(w.pos.x, w.pos.z, w.pos.y + 0.2) + 0.05, w.pos.z);
       this.shadow.visible = w.mode !== 'swim';

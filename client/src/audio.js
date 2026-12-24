@@ -1,4 +1,5 @@
 // All sound is synthesised with Web Audio: no audio files to download.
+import { chunkInfo, chunkOf, coastX } from '../../shared/world.js';
 const VEH_QUIET = { boat: true, bicycle: true };
 export class Sound {
   constructor(game) {
@@ -20,6 +21,15 @@ export class Sound {
     this.rainLow = this.loopNoise(300, 0.0);
     // city murmur
     this.city = this.loopNoise(500, 0.0, 'bandpass');
+    // sea wash near the coast
+    this.sea = this.loopNoise(420, 0.0);
+    // far-away things (birds across the street, distant horns) go through a
+    // softening filter
+    this.far = this.ctx.createBiquadFilter();
+    this.far.type = 'lowpass';
+    this.far.frequency.value = 2600;
+    this.far.connect(this.master);
+    this.ambT = { crow: 4, koel: 9, chirp: 3, cricket: 0, honk: 5 };
     this.engineNodes = null;
     this.thunderCd = 0;
   }
@@ -67,7 +77,7 @@ export class Sound {
     g.gain.exponentialRampToValueAtTime(0.0001, t + a + d);
   }
 
-  tone(freq, dur, type = 'sine', vol = 0.2, slide = 0, delay = 0) {
+  tone(freq, dur, type = 'sine', vol = 0.2, slide = 0, delay = 0, dest = null) {
     if (!this.ok) return;
     const t = this.ctx.currentTime + delay;
     const o = this.ctx.createOscillator();
@@ -75,13 +85,13 @@ export class Sound {
     o.frequency.setValueAtTime(freq, t);
     if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq + slide), t + dur);
     const g = this.ctx.createGain();
-    o.connect(g).connect(this.master);
+    o.connect(g).connect(dest || this.master);
     this.env(g, t, 0.01, vol, dur);
     o.start(t);
     o.stop(t + dur + 0.05);
   }
 
-  burst(freq, dur, vol = 0.3, type = 'lowpass', delay = 0) {
+  burst(freq, dur, vol = 0.3, type = 'lowpass', delay = 0, dest = null) {
     if (!this.ok) return;
     const t = this.ctx.currentTime + delay;
     const s = this.ctx.createBufferSource();
@@ -90,7 +100,7 @@ export class Sound {
     f.type = type;
     f.frequency.value = freq;
     const g = this.ctx.createGain();
-    s.connect(f).connect(g).connect(this.master);
+    s.connect(f).connect(g).connect(dest || this.master);
     this.env(g, t, 0.005, vol, dur);
     s.start(t, Math.random());
     s.stop(t + dur + 0.1);
@@ -374,12 +384,84 @@ export class Sound {
     this.rainLow.g.gain.setTargetAtTime(weather.rain * 0.12, t, 0.5);
     const night = this.game.env ? this.game.env.night : 0;
     this.city.g.gain.setTargetAtTime(0.018 * (1 - night * 0.6) * (1 - weather.rain * 0.5), t, 1);
+    this.ambience(dt, weather, night);
     this.thunderCd -= dt;
     if (flash > 0.9 && this.thunderCd <= 0) {
       this.thunderCd = 3;
       const delay = 0.4 + Math.random() * 1.6;
       this.burst(120, 2.8, 0.6, 'lowpass', delay);
       this.burst(60, 3.2, 0.5, 'lowpass', delay + 0.1);
+    }
+  }
+
+  // ---------------------------------------------------------------- ambience
+  // What a street sounds like depends on where you are and when: crows and
+  // the koel's rising call by day, crickets at night, the sea along the
+  // coast, horns a few streets away in town.
+  ambience(dt, weather, night) {
+    const g = this.game;
+    const p = g.focus;
+    if (!p) return;
+    const t = this.ctx.currentTime;
+    const type = chunkInfo(chunkOf(p.x), chunkOf(p.z)).type;
+    const wet = weather.rain;
+    const dry = wet < 0.35;
+    // sea
+    const coast = Math.max(0, Math.min(1, 1 - (p.x - coastX(p.z)) / 220));
+    const swell = 0.6 + 0.4 * Math.sin(t * 0.55) * Math.sin(t * 0.23 + 1);
+    this.sea.g.gain.setTargetAtTime(coast * 0.09 * swell, t, 0.4);
+    // busier murmur in the market and the old town by day
+    if (type === 'market' || type === 'old') this.city.g.gain.setTargetAtTime(0.045 * (1 - night * 0.7) * (1 - wet * 0.4), t, 1);
+    const green = type === 'park' || type === 'hills' || type === 'village' || type === 'res' || type === 'beachfront';
+    const town = type === 'market' || type === 'old' || type === 'cbd' || type === 'res' || type === 'industrial' || type === 'docks';
+    const day = night < 0.4;
+    const T = this.ambT;
+    for (const k in T) T[k] -= dt;
+    if (T.crow <= 0) {
+      T.crow = 7 + Math.random() * 12;
+      if (day && dry && type !== 'hills') {
+        const n = 1 + Math.floor(Math.random() * 3);
+        const f = 560 + Math.random() * 120;
+        const v = 0.035 + Math.random() * 0.02;
+        for (let i = 0; i < n; i++) {
+          this.tone(f, 0.2, 'sawtooth', v, -170, i * 0.36, this.far);
+          this.burst(1300, 0.16, v * 0.8, 'bandpass', i * 0.36, this.far);
+        }
+      }
+    }
+    if (T.koel <= 0) {
+      T.koel = 14 + Math.random() * 20;
+      if (day && dry && green) {
+        const n = 3 + Math.floor(Math.random() * 3);
+        for (let i = 0; i < n; i++) {
+          const f = 640 * (1 + i * 0.07);
+          this.tone(f, 0.32, 'sine', 0.03, f * 0.55, i * 0.62, this.far);
+          this.tone(f * 1.5, 0.12, 'sine', 0.018, f * 0.4, i * 0.62 + 0.3, this.far);
+        }
+      }
+    }
+    if (T.chirp <= 0) {
+      T.chirp = 2 + Math.random() * 5;
+      if (day && dry && green) {
+        const f = 3200 + Math.random() * 1800;
+        const n = 2 + Math.floor(Math.random() * 4);
+        for (let i = 0; i < n; i++) this.tone(f, 0.05, 'sine', 0.012, 1200, i * 0.09, this.far);
+      }
+    }
+    if (T.cricket <= 0) {
+      T.cricket = 0.42 + Math.random() * 0.2;
+      if (night > 0.55 && wet < 0.25 && (green || type === 'old')) {
+        for (let i = 0; i < 3; i++) this.tone(4300, 0.025, 'sine', 0.006, 0, i * 0.045);
+      }
+    }
+    if (T.honk <= 0) {
+      T.honk = 4 + Math.random() * 9;
+      if (town && night < 0.8) {
+        const f = 380 + Math.random() * 220;
+        const v = 0.02 + Math.random() * 0.015;
+        const n = 1 + Math.floor(Math.random() * 3);
+        for (let i = 0; i < n; i++) this.tone(f, 0.16 + Math.random() * 0.2, 'square', v, 0, i * 0.24, this.far);
+      }
     }
   }
 }

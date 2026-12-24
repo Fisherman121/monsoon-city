@@ -253,6 +253,7 @@ export class Activities {
 
   teleport(x, z, y, platform = false) {
     const g = this.game;
+    g.emoteT = 0;
     const fade = document.getElementById('fade');
     fade.style.opacity = '1';
     setTimeout(() => {

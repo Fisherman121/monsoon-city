@@ -1,4 +1,5 @@
 // All sound is synthesised with Web Audio: no audio files to download.
+const VEH_QUIET = { boat: true, bicycle: true };
 export class Sound {
   constructor(game) {
     this.game = game;
@@ -197,59 +198,173 @@ export class Sound {
     }
   }
 
+  // ---------------------------------------------------------------- engines
+  // Each engine is a short recorded-style loop built from firing pulses:
+  // one pulse per cylinder firing, shaped differently per vehicle, played
+  // faster or slower with the revs.
+  engineProfile(type) {
+    return (
+      {
+        // cyl: pulses per loop cycle, f0: body resonance, noise: rattle,
+        // idle/red: cycles per second at idle and redline, gears
+        scooter: { cyl: 1, f0: 190, noise: 0.35, decay: 0.012, idle: 22, red: 95, gears: 1, cut: 2400, rough: 0.12 },
+        auto: { cyl: 1, f0: 120, noise: 0.55, decay: 0.02, idle: 15, red: 55, gears: 4, cut: 1500, rough: 0.25 },
+        bike: { cyl: 2, f0: 160, noise: 0.3, decay: 0.01, idle: 20, red: 140, gears: 5, cut: 3200, rough: 0.05 },
+        hatch: { cyl: 4, f0: 110, noise: 0.18, decay: 0.012, idle: 13, red: 65, gears: 5, cut: 1600, rough: 0.04 },
+        sports: { cyl: 8, f0: 85, noise: 0.22, decay: 0.009, idle: 11, red: 80, gears: 6, cut: 2600, rough: 0.06 },
+        jeep: { cyl: 4, f0: 70, noise: 0.45, decay: 0.016, idle: 11, red: 45, gears: 5, cut: 1100, rough: 0.1 },
+        boat: { cyl: 2, f0: 140, noise: 0.4, decay: 0.012, idle: 18, red: 85, gears: 1, cut: 2000, rough: 0.1 },
+      }[type] || { cyl: 4, f0: 110, noise: 0.2, decay: 0.012, idle: 13, red: 65, gears: 5, cut: 1600, rough: 0.04 }
+    );
+  }
+
+  engineBuffer(type) {
+    this.engineBufs = this.engineBufs || {};
+    if (this.engineBufs[type]) return this.engineBufs[type];
+    const P = this.engineProfile(type);
+    const sr = this.ctx.sampleRate;
+    const cycles = 8; // a few cycles so roughness doesn't repeat every beat
+    const len = Math.round((sr / P.idle) * cycles);
+    const buf = this.ctx.createBuffer(1, len, sr);
+    const d = buf.getChannelData(0);
+    let seed = 1234;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+    const pulses = P.cyl * cycles;
+    for (let k = 0; k < pulses; k++) {
+      const jitter = 1 + rnd() * P.rough * 0.3;
+      const start = Math.floor((k / pulses) * len + rnd() * P.rough * (len / pulses) * 0.25);
+      const amp = (0.75 + rnd() * P.rough) * (P.cyl > 4 && k % 2 ? 0.8 : 1);
+      const n = Math.floor(sr * P.decay * 6);
+      let lp = 0;
+      for (let i = 0; i < n; i++) {
+        const t = i / sr;
+        const env = Math.exp(-t / P.decay);
+        lp += (rnd() - lp) * 0.25;
+        const v = (Math.sin(2 * Math.PI * P.f0 * jitter * t) * 0.8 + Math.sin(2 * Math.PI * P.f0 * 2.03 * t) * 0.25 + lp * P.noise * 2) * env * amp;
+        d[(start + i) % len] += v;
+      }
+    }
+    // normalise
+    let peak = 0;
+    for (let i = 0; i < len; i++) peak = Math.max(peak, Math.abs(d[i]));
+    for (let i = 0; i < len; i++) d[i] /= peak || 1;
+    this.engineBufs[type] = buf;
+    return buf;
+  }
+
   engineOn(type) {
     if (!this.ok) return;
     this.engineOff();
     if (type === 'bicycle') return;
-    const o = this.ctx.createOscillator();
-    o.type = type === 'boat' ? 'sawtooth' : type === 'auto' || type === 'scooter' ? 'square' : 'sawtooth';
-    const o2 = this.ctx.createOscillator();
-    o2.type = 'triangle';
-    const f = this.ctx.createBiquadFilter();
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = this.engineBuffer(type);
+    src.loop = true;
+    const P = this.engineProfile(type);
+    const f = ctx.createBiquadFilter();
     f.type = 'lowpass';
-    f.frequency.value = 600;
-    const g = this.ctx.createGain();
+    f.frequency.value = P.cut * 0.5;
+    f.Q.value = 0.8;
+    const g = ctx.createGain();
     g.gain.value = 0;
-    o.connect(f);
-    o2.connect(f);
-    f.connect(g).connect(this.master);
-    o.start();
-    o2.start();
-    this.engineNodes = { o, o2, f, g, type };
+    src.connect(f).connect(g).connect(this.master);
+    // tyre squeal and turbo whoosh ride along on their own gains
+    const sq = ctx.createOscillator();
+    sq.type = 'triangle';
+    sq.frequency.value = 900;
+    const sqF = ctx.createBiquadFilter();
+    sqF.type = 'bandpass';
+    sqF.frequency.value = 1100;
+    sqF.Q.value = 6;
+    const sqG = ctx.createGain();
+    sqG.gain.value = 0;
+    sq.connect(sqF).connect(sqG).connect(this.master);
+    const wh = ctx.createBufferSource();
+    wh.buffer = this.noiseBuf;
+    wh.loop = true;
+    const whF = ctx.createBiquadFilter();
+    whF.type = 'bandpass';
+    whF.frequency.value = 2500;
+    const whG = ctx.createGain();
+    whG.gain.value = 0;
+    wh.connect(whF).connect(whG).connect(this.master);
+    src.start();
+    sq.start();
+    wh.start();
+    // a short start-up rev
+    g.gain.setValueAtTime(0, ctx.currentTime);
+    g.gain.linearRampToValueAtTime(0.16, ctx.currentTime + 0.15);
+    src.playbackRate.setValueAtTime(0.7, ctx.currentTime);
+    src.playbackRate.linearRampToValueAtTime(1.6, ctx.currentTime + 0.25);
+    src.playbackRate.linearRampToValueAtTime(1.0, ctx.currentTime + 0.7);
+    this.engineNodes = { src, f, g, sq, sqG, wh, whF, whG, type, P, rpm: 1, gear: 0, lastSpeed: 0, load: 0, shiftT: 0 };
   }
 
   engineOff() {
     if (this.engineNodes) {
       const n = this.engineNodes;
-      n.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+      const t = this.ctx.currentTime;
+      n.g.gain.setTargetAtTime(0, t, 0.08);
+      n.sqG.gain.setTargetAtTime(0, t, 0.05);
+      n.whG.gain.setTargetAtTime(0, t, 0.05);
+      n.src.playbackRate.setTargetAtTime(0.5, t, 0.2);
       setTimeout(() => {
         try {
-          n.o.stop();
-          n.o2.stop();
+          n.src.stop();
+          n.sq.stop();
+          n.wh.stop();
         } catch {
           /* already stopped */
         }
-      }, 300);
+      }, 600);
       this.engineNodes = null;
     }
   }
 
   engine(v, dt) {
     const n = this.engineNodes;
-    if (!n) return;
-    const s = Math.abs(v.speed) / v.spec.max;
-    const base = { scooter: 70, bike: 55, auto: 45, hatch: 38, sports: 42, jeep: 30, boat: 35 }[n.type] || 40;
-    // fake gears
-    const gear = Math.min(4, Math.floor(s * 5));
-    const inGear = s * 5 - gear;
-    const rpm = base * (1 + inGear * 1.6 + gear * 0.25) * (v.boosting ? 1.2 : 1);
+    if (!n || !dt) return;
+    const P = n.P;
     const t = this.ctx.currentTime;
-    n.o.frequency.setTargetAtTime(rpm, t, 0.05);
-    n.o2.frequency.setTargetAtTime(rpm * 0.5, t, 0.05);
-    n.f.frequency.setTargetAtTime(300 + s * 1400, t, 0.05);
-    n.g.gain.setTargetAtTime(v.stalled ? 0.01 : 0.05 + s * 0.06, t, 0.08);
-    if (v.drift > 3 && !v.airborne && Math.random() < dt * 8) this.burst(2500, 0.12, 0.04, 'highpass');
-    if (v.inWater > 0.2 && Math.abs(v.speed) > 4 && Math.random() < dt * 6) this.burst(1500, 0.2, 0.08, 'bandpass');
+    const speed = Math.abs(v.speed);
+    const s = Math.min(1.15, speed / v.spec.max);
+    // load: are we pulling (speeding up) or coasting?
+    const accel = (speed - n.lastSpeed) / dt;
+    n.lastSpeed = speed;
+    n.load += (Math.max(0, Math.min(1, accel / (v.spec.accel * 0.6))) - n.load) * Math.min(1, dt * 6);
+    // gears: revs climb through each gear and drop on the shift
+    const G = P.gears;
+    let gear = Math.min(G - 1, Math.floor(s * G * 0.999));
+    if (G === 1) gear = 0;
+    if (gear !== n.gear) {
+      if (gear > n.gear) {
+        n.shiftT = 0.18;
+        if ((n.type === 'sports' || n.type === 'bike') && n.load > 0.3) this.burst(180, 0.08, 0.12, 'lowpass');
+      }
+      n.gear = gear;
+    }
+    const inGear = G === 1 ? s : s * G - gear;
+    let rev = 0.15 + inGear * 0.85; // 0..1 within the gear
+    if (gear > 0) rev = 0.45 + inGear * 0.55;
+    if (v.airborne || v.drift > 3) rev = Math.min(1, rev + 0.25); // wheels spin free
+    if (speed < 0.5) rev = 0.02 + n.load * 0.3;
+    if (n.shiftT > 0) {
+      n.shiftT -= dt;
+      rev *= 0.82;
+    }
+    const cps = P.idle + (P.red - P.idle) * rev * (v.boosting ? 1.08 : 1);
+    const rate = cps / P.idle;
+    n.src.playbackRate.setTargetAtTime(rate, t, 0.06);
+    n.f.frequency.setTargetAtTime(P.cut * (0.35 + 0.65 * Math.max(n.load, rev * 0.6)), t, 0.08);
+    const vol = v.stalled ? 0.02 : 0.09 + 0.07 * n.load + 0.05 * rev;
+    n.g.gain.setTargetAtTime(vol, t, 0.08);
+    // tyres
+    const squeal = !v.airborne && !VEH_QUIET[n.type] && v.drift > 3 ? Math.min(1, (v.drift - 3) / 8) : 0;
+    n.sqG.gain.setTargetAtTime(squeal * 0.05, t, 0.05);
+    n.sq.frequency.setTargetAtTime(850 + Math.sin(t * 13) * 60 + speed * 3, t, 0.03);
+    n.whG.gain.setTargetAtTime(v.boosting ? 0.035 : 0, t, 0.15);
+    n.whF.frequency.setTargetAtTime(1800 + rev * 2500, t, 0.1);
+    if (v.inWater > 0.2 && speed > 4 && Math.random() < dt * 6) this.burst(1500, 0.2, 0.08, 'bandpass');
   }
 
   update(dt, weather, flash) {

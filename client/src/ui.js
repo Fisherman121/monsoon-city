@@ -28,11 +28,15 @@ export class UI {
 
   // ------------------------------------------------------------ basics
   toast(text, kind = '', ms = 3200) {
+    // the same message twice in a row just refreshes the first one
+    const lastEl = this.toastsEl.lastChild;
+    if (lastEl && lastEl.textContent === text) lastEl.remove();
     const el = document.createElement('div');
     el.className = 'toast ' + kind;
     el.textContent = text;
     this.toastsEl.appendChild(el);
-    while (this.toastsEl.children.length > 4) this.toastsEl.firstChild.remove();
+    const max = document.body.classList.contains('touch') ? 2 : 3;
+    while (this.toastsEl.children.length > max) this.toastsEl.firstChild.remove();
     setTimeout(() => {
       el.style.opacity = '0';
       el.style.transition = 'opacity 0.4s';
@@ -191,7 +195,7 @@ export class UI {
     g.translate(W / 2, W / 2);
     g.rotate(rot);
     g.fillStyle = '#fff';
-    g.font = 'bold 13px sans-serif';
+    g.font = 'bold 13px system-ui, sans-serif';
     g.textAlign = 'center';
     g.fillText('N', 0, -W / 2 + 14);
     g.restore();
@@ -289,6 +293,8 @@ export class UI {
     v.cx = Math.max(-HALF + span / 2, Math.min(HALF - span / 2, v.cx));
     v.cz = Math.max(-HALF + span / 2, Math.min(HALF - span / 2, v.cz));
     const k = img.k;
+    // the canvas is drawn at 900 px and shown smaller on phones: scale text to stay readable
+    const fs = Math.max(1, Math.min(3.5, W / (mc.clientWidth || W)));
     g.fillStyle = '#2f6f99';
     g.fillRect(0, 0, W, W);
     g.imageSmoothingEnabled = v.zoom < 3;
@@ -297,7 +303,7 @@ export class UI {
     // unexplored chunks under cloud
     const ex = this.game.explored;
     const cs = (128 / span) * W;
-    g.fillStyle = 'rgba(210,222,230,0.88)';
+    g.fillStyle = 'rgba(16,20,34,0.62)'; // unexplored: dimmed, not hidden, so you can plan where to go
     for (let i = 0; i < 48; i++)
       for (let j = 0; j < 48; j++) {
         const bit = j * 48 + i;
@@ -307,7 +313,6 @@ export class UI {
         g.fillRect(x - 0.5, z - 0.5, cs + 1, cs + 1);
       }
     // labels: districts and stations once explored
-    g.font = `bold ${Math.round(13 + v.zoom)}px "Trebuchet MS", sans-serif`;
     g.textAlign = 'center';
     const seen = (x, z) => {
       const i = Math.floor((x + HALF) / 128), j = Math.floor((z + HALF) / 128);
@@ -315,16 +320,19 @@ export class UI {
       return i >= 0 && j >= 0 && i < 48 && j < 48 && ex[bit >> 3] & (1 << (bit & 7));
     };
     for (const l of this.game.mapLabels) {
-      if (!seen(l.x, l.z)) continue;
+      const known = seen(l.x, l.z);
       const [x, z] = P(l.x, l.z);
-      g.lineWidth = 3;
-      g.strokeStyle = 'rgba(0,0,0,0.6)';
-      g.strokeText(l.name, x, z);
-      g.fillStyle = l.color || '#fff';
-      g.fillText(l.name, x, z);
+      g.font = `${Math.round((10 + v.zoom) * fs)}px Bungee, Impact, sans-serif`;
+      g.lineWidth = 4;
+      g.strokeStyle = 'rgba(5,6,10,0.85)';
+      g.globalAlpha = known ? 1 : 0.55;
+      g.strokeText(known ? l.name : l.name + ' ?', x, z);
+      g.fillStyle = known ? l.color || '#f6efe1' : '#aeb2c2';
+      g.fillText(known ? l.name : l.name + ' ?', x, z);
+      g.globalAlpha = 1;
     }
     if (v.zoom > 2.2) {
-      g.font = `${Math.round(11 + v.zoom * 0.6)}px "Trebuchet MS", sans-serif`;
+      g.font = `bold ${Math.round((10 + v.zoom * 0.6) * fs)}px system-ui, sans-serif`;
       for (const st of STATIONS) {
         if (!seen(st.x, st.z)) continue;
         const [x, z] = P(st.x, st.z);
@@ -337,28 +345,29 @@ export class UI {
       const [px, pz] = P(x, z);
       g.fillStyle = color;
       g.beginPath();
-      g.arc(px, pz, r, 0, Math.PI * 2);
+      g.arc(px, pz, r * fs, 0, Math.PI * 2);
       g.fill();
       g.strokeStyle = '#fff';
       g.lineWidth = 2;
       g.stroke();
       if (label) {
-        g.font = 'bold 13px sans-serif';
+        g.font = `bold ${Math.round(12 * fs)}px system-ui, sans-serif`;
         g.fillStyle = '#fff';
         g.strokeStyle = 'rgba(0,0,0,0.7)';
         g.lineWidth = 3;
-        g.strokeText(label, px, pz - r - 5);
-        g.fillText(label, px, pz - r - 5);
+        g.strokeText(label, px, pz - (r + 5) * fs);
+        g.fillText(label, px, pz - (r + 5) * fs);
       }
     };
     for (const m of this.markers) dot(m.x, m.z, m.color, 7, m.label);
     for (const m of this.game.mapPins || []) if (seen(m.x, m.z) || m.always) dot(m.x, m.z, m.color, 5, v.zoom > 3 ? m.label : '');
     if (this.game.net) for (const p of this.game.net.players.values()) dot(p.x, p.z, p.color, 6, p.name);
-    if (this.waypoint) dot(this.waypoint.x, this.waypoint.z, '#f4a259', 8, 'Waypoint');
+    if (this.waypoint) dot(this.waypoint.x, this.waypoint.z, '#ffc928', 8, 'Waypoint');
     const me = this.game.focus;
     const [mx, mz] = P(me.x, me.z);
     g.save();
     g.translate(mx, mz);
+    g.scale(fs, fs);
     g.rotate(-this.game.playerFacing + Math.PI);
     g.fillStyle = '#fff';
     g.strokeStyle = '#000';

@@ -871,8 +871,7 @@ export class Activities {
     this.round = r;
     const def = ROUND_TYPES[r.type];
     if (r.phase === 'announce' && (!prev || prev.id !== r.id || prev.phase !== 'announce')) {
-      g.ui.center(def.name, 2600);
-      g.ui.toast(`Live round in ${Math.round((r.ends - g.now()) / 1000)} s: ${def.name}. ${def.desc}`, 'good', 7000);
+      g.ui.center(def.name, 2200);
       g.sound.play('count');
     }
     if (r.phase === 'live' && (!prev || prev.phase !== 'live' || prev.id !== r.id)) {

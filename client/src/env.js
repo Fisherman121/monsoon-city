@@ -179,9 +179,10 @@ export class Environment {
     const sunI = dayK * (1 - w.cloud * 0.6) * 1.6 + (1 - dayK) * 0.18;
     this.sun.intensity = sunI + fl * 2;
     this.sun.color.set(sh > -0.05 ? '#fff1d6' : '#9fb4ff').lerp(new THREE.Color('#ffb070'), duskK * 0.7);
-    this.hemi.intensity = 0.35 + dayK * 0.65 * (1 - w.cloud * 0.25) + fl * 1.5;
-    this.hemi.color.copy(hor).lerp(new THREE.Color('#ffffff'), 0.3);
-    this.hemi.groundColor.set('#5c5a48').multiplyScalar(0.4 + dayK * 0.6);
+    // nights stay readable: moonlight from above, warm street-lamp bounce from below
+    this.hemi.intensity = 0.62 + dayK * 0.38 * (1 - w.cloud * 0.25) + fl * 1.5;
+    this.hemi.color.copy(hor).lerp(new THREE.Color('#ffffff'), 0.3 + 0.25 * (1 - dayK));
+    this.hemi.groundColor.set('#5c5a48').lerp(new THREE.Color('#8a6a45'), 1 - dayK).multiplyScalar(0.55 + dayK * 0.45);
 
     // fog closes in with rain
     this.fog.color.copy(hor);

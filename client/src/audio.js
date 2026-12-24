@@ -385,6 +385,7 @@ export class Sound {
     const night = this.game.env ? this.game.env.night : 0;
     this.city.g.gain.setTargetAtTime(0.018 * (1 - night * 0.6) * (1 - weather.rain * 0.5), t, 1);
     this.ambience(dt, weather, night);
+    this.updateMusic(night, weather.rain);
     this.thunderCd -= dt;
     if (flash > 0.9 && this.thunderCd <= 0) {
       this.thunderCd = 3;
@@ -462,6 +463,97 @@ export class Sound {
         const n = 1 + Math.floor(Math.random() * 3);
         for (let i = 0; i < n; i++) this.tone(f, 0.16 + Math.random() * 0.2, 'square', v, 0, i * 0.24, this.far);
       }
+    }
+  }
+
+  // ---------------------------------------------------------------- music
+  // A soft tanpura-style drone (Pa, Sa, Sa, low Sa) with now and then a
+  // flute-like phrase from a five-note scale. Generated, never the same
+  // twice, and very quiet under the city.
+  setMusic(on) {
+    if (!this.ok) return;
+    if (!this.musicBus) {
+      this.musicBus = this.ctx.createGain();
+      this.musicBus.gain.value = 0;
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 3200;
+      this.musicBus.connect(lp).connect(this.master);
+      this.musicNext = 0;
+      this.musicStep = 0;
+      this.phraseNext = 0;
+    }
+    this.musicOn = on;
+    this.musicBus.gain.setTargetAtTime(on ? 0.8 : 0, this.ctx.currentTime, 0.8);
+  }
+
+  pluck(freq, t, vol, dur = 3.2) {
+    const c = this.ctx;
+    for (const [mul, v] of [[1, 1], [2, 0.5], [3, 0.28], [4, 0.16], [5, 0.1]]) {
+      const o = c.createOscillator();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(freq * mul * (1 + (mul - 1) * 0.0015), t);
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol * v, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur * (1 - mul * 0.1));
+      o.connect(g).connect(this.musicBus);
+      o.start(t);
+      o.stop(t + dur);
+    }
+  }
+
+  flute(freq, t, dur, vol) {
+    const c = this.ctx;
+    const o = c.createOscillator();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(freq, t);
+    const vib = c.createOscillator();
+    vib.frequency.value = 5.2;
+    const vg = c.createGain();
+    vg.gain.setValueAtTime(0, t);
+    vg.gain.linearRampToValueAtTime(freq * 0.012, t + dur * 0.6);
+    vib.connect(vg).connect(o.frequency);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.12);
+    g.gain.setValueAtTime(vol, t + dur * 0.7);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(this.musicBus);
+    o.start(t);
+    vib.start(t);
+    o.stop(t + dur + 0.05);
+    vib.stop(t + dur + 0.05);
+  }
+
+  updateMusic(night, rain) {
+    if (!this.ok || !this.musicOn || !this.musicBus || this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime;
+    const sa = 138.6; // C#3
+    if (this.musicNext < now) this.musicNext = now + 0.1;
+    // keep a second of drone scheduled ahead
+    while (this.musicNext < now + 1.2) {
+      const seq = [sa * 1.5, sa * 2, sa * 2, sa];
+      const f = seq[this.musicStep % 4];
+      this.pluck(f, this.musicNext, this.musicStep % 4 === 3 ? 0.05 : 0.035);
+      this.musicStep++;
+      this.musicNext += 1.15;
+    }
+    // a short phrase every so often, more often on quiet nights
+    if (this.phraseNext < now) {
+      if (this.phraseNext > 0 && rain < 0.7) {
+        const scale = [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2, 9 / 4, 5 / 2];
+        let i = 2 + Math.floor(Math.random() * 3);
+        let t = now + 0.2;
+        const n = 3 + Math.floor(Math.random() * 4);
+        for (let k = 0; k < n; k++) {
+          const d = 0.35 + Math.random() * 0.55 + (k === n - 1 ? 0.8 : 0);
+          this.flute(sa * 2 * scale[i], t, d, 0.022);
+          t += d * 0.92;
+          i = Math.max(0, Math.min(scale.length - 1, i + (Math.random() < 0.5 ? -1 : 1) * (Math.random() < 0.3 ? 2 : 1)));
+        }
+      }
+      this.phraseNext = now + (night > 0.5 ? 9 : 16) + Math.random() * 12;
     }
   }
 }

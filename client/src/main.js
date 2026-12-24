@@ -160,6 +160,7 @@ class Game {
     // sound must start inside the tap that pressed Play
     this.sound = new Sound(this);
     this.sound.unlock();
+    this.sound.setMusic(this.save.music !== false);
     // shop signs are painted with the display font, so wait for it briefly
     try {
       await Promise.race([document.fonts.load('28px Bungee'), new Promise((r) => setTimeout(r, 1500))]);
@@ -278,9 +279,9 @@ class Game {
     window.addEventListener('beforeunload', () => saveGame(this.save, true));
   }
 
-  findSpawn() {
+  findSpawn(market = false) {
     // your own front door, if you rent a room
-    if (this.save.home) {
+    if (this.save.home && !market) {
       const d = Activities.prototype.homeDoor.call({ game: this });
       if (d) return d;
     }
@@ -951,6 +952,8 @@ class Game {
     sens.addEventListener('input', () => { s.sens = +sens.value; saveGame(s); });
     const vol = el('input', { type: 'range', min: 0, max: 1, step: 0.05, value: s.volume });
     vol.addEventListener('input', () => { s.volume = +vol.value; this.sound.setVolume(s.volume); saveGame(s); });
+    const mus = el('input', { type: 'checkbox', checked: s.music !== false });
+    mus.addEventListener('change', () => { s.music = mus.checked; this.sound.setMusic(s.music); saveGame(s); });
     const inv = el('input', { type: 'checkbox', checked: s.invertY });
     inv.addEventListener('change', () => { s.invertY = inv.checked; saveGame(s); });
     const qsel = el('select');
@@ -959,6 +962,7 @@ class Game {
     body.append(
       mk('Look speed', sens),
       mk('Volume', vol),
+      mk('Music', mus),
       mk('Invert look up/down', inv),
       mk('Graphics', qsel),
       el('div', { class: 'card' }, el('p', {}, `Running at about ${this.fps || '…'} frames a second on ${this.quality.name} graphics.`)),
@@ -969,7 +973,7 @@ class Game {
   teleportHome() {
     if (this.driving) this.exitVehicle(true);
     if (this.riding) this.riding.leave();
-    const s = this.findSpawn();
+    const s = this.findSpawn(true);
     this.walker.pos.x = s.x;
     this.walker.pos.z = s.z;
     this.walker.pos.y = groundHeight(s.x, s.z);

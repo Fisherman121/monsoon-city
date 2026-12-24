@@ -1427,6 +1427,14 @@ export class Activities {
   jobsPage(body) {
     const g = this.game;
     const r = this.round;
+    // the forecast: everyone shares the same weather, so it can be told ahead
+    const w = g.env.state;
+    if (w && w.kind) {
+      const NAME = { clear: 'Clear skies', cloudy: 'Cloudy', drizzle: 'Drizzle', storm: 'Monsoon storm' };
+      const mins = Math.max(1, Math.round(w.nextIn / 60));
+      const tip = w.next === 'storm' ? ' The streets flood in a storm, so boats and Flood Rush come into their own.' : w.kind === 'storm' ? ' Puddles and a rainbow may follow once it clears.' : '';
+      body.append(el('div', { class: 'card' }, el('div', { class: 'row' }, el('h3', {}, `Weather: ${NAME[w.kind]}`), el('span', { class: 'small' }, w.next === w.kind ? `Same again after ${mins} min` : `${NAME[w.next]} in ${mins} min`)), tip ? el('p', { class: 'small' }, tip.trim()) : null));
+    }
     if (r && r.phase !== 'idle') {
       const def = ROUND_TYPES[r.type];
       const left = Math.max(0, Math.round((r.ends - g.now()) / 1000));

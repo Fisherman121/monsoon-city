@@ -363,11 +363,28 @@ export function makeVehicle(type, color, opts = {}) {
   const c = color || '#c0392b';
   if (type === 'bicycle') {
     root.add(merged((b) => {
-      b.box(0, 0.55, 0, 0.06, 0.06, 1.0, c);
-      b.box(0, 0.55, -0.15, 0.06, 0.4, 0.06, c);
-      b.box(0, 0.95, -0.15, 0.25, 0.06, 0.3, '#222');
-      b.box(0, 0.55, 0.45, 0.06, 0.5, 0.06, '#666');
-      b.box(0, 1.05, 0.45, 0.6, 0.05, 0.05, '#333');
+      // diamond frame: top tube, down tube, seat tube, stays, fork
+      const tube = (z0, y0, z1, y1, t = 0.05, col = c) => {
+        for (const sx of [-1, 1]) {
+          const x = sx * t / 2;
+          b.quad([x, y0 - t / 2, z0], [x, y0 + t / 2, z0], [x, y1 + t / 2, z1], [x, y1 - t / 2, z1], col);
+          b.quad([x, y0 + t / 2, z0], [x, y0 - t / 2, z0], [x, y1 - t / 2, z1], [x, y1 + t / 2, z1], col);
+        }
+        b.quad([-t / 2, y0 + t / 2, z0], [t / 2, y0 + t / 2, z0], [t / 2, y1 + t / 2, z1], [-t / 2, y1 + t / 2, z1], col);
+        b.quad([t / 2, y0 + t / 2, z0], [-t / 2, y0 + t / 2, z0], [-t / 2, y1 + t / 2, z1], [t / 2, y1 + t / 2, z1], col);
+      };
+      tube(-0.12, 0.92, 0.38, 0.9); // top tube
+      tube(-0.05, 0.38, 0.38, 0.86); // down tube
+      tube(-0.12, 0.95, -0.05, 0.38); // seat tube
+      tube(-0.05, 0.38, -0.55, 0.35); // chain stay
+      tube(-0.12, 0.92, -0.55, 0.35); // seat stay
+      tube(0.38, 0.95, 0.55, 0.35, 0.045, '#777'); // fork
+      b.box(0, 0.98, -0.14, 0.14, 0.06, 0.26, '#1e1e1e'); // saddle
+      b.box(0, 0.95, -0.14, 0.03, 0.05, 0.03, '#555');
+      b.box(0, 1.08, 0.4, 0.56, 0.04, 0.04, '#333'); // handlebar
+      b.box(0, 0.95, 0.4, 0.04, 0.14, 0.04, '#555');
+      b.box(0.05, 0.33, -0.05, 0.02, 0.1, 0.1, '#888'); // chainring
+      b.box(0, 0.4, 0.55, 0.12, 0.04, 0.3, '#888'); // carrier rack
     }));
     wheels.push(wheel(0.35, 0.06, 0, 0.35, 0.55), wheel(0.35, 0.06, 0, 0.35, -0.55));
     seats = [[0, 0.55, -0.18]];
@@ -535,12 +552,16 @@ export function makeVehicle(type, color, opts = {}) {
     if (sports) seats = seats.slice(0, 2);
   } else if (type === 'boat') {
     root.add(merged((b) => {
-      b.box(0, 0, -0.3, 2.0, 0.7, 4.0, c);
-      b.pyramid(0, 0, 1.7, 2.0, 1.0, 0.0001, c);
-      b.gable(0, 0, 2.2, 1.0, 2.0, 0.7, c, Math.PI / 2);
-      b.box(0, 0.7, -0.3, 1.8, 0.05, 3.8, '#e8e1d0');
-      b.box(0, 0.7, 0.6, 1.4, 0.7, 0.1, '#a9cce3');
-      b.box(0, 0.7, -2.0, 0.5, 0.6, 0.4, '#333');
+      // a speedboat hull: pointed bow, flat stern, a deck and a windscreen
+      prism(b, [[-2.3, 0.0], [1.2, -0.05], [2.45, 0.45], [2.4, 0.75], [-2.3, 0.75]], 1.0, c);
+      b.box(0, 0.75, -0.6, 1.8, 0.06, 3.3, '#e8e1d0');
+      prism(b, [[1.0, 0.75], [2.35, 0.75], [1.4, 0.95]], 0.85, '#e8e1d0');
+      b.box(0, 0.2, 0, 2.02, 0.12, 4.0, '#f4f1ea');
+      b.box(0, 0.78, 0.55, 1.5, 0.55, 0.06, '#a9cce3');
+      b.box(0, 0.78, -0.25, 1.4, 0.45, 0.5, '#2c3e50'); // seats
+      b.box(0, 0.78, -1.3, 1.4, 0.45, 0.5, '#2c3e50');
+      b.box(0, 0.4, -2.45, 0.5, 0.8, 0.4, '#333'); // outboard
+      b.box(0, -0.2, -2.55, 0.15, 0.5, 0.2, '#333');
     }));
     seats = [[-0.4, 0.75, 0], [0.4, 0.75, 0], [-0.4, 0.75, -1.1], [0.4, 0.75, -1.1]];
   } else if (type === 'bus' || type === 'truck') {

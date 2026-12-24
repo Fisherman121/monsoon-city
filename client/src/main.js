@@ -25,6 +25,7 @@ import { Football } from './football.js';
 import { Effects } from './effects.js';
 import { CityLife } from './life.js';
 import { Stories } from './stories.js';
+import { capturePhoto } from './photo.js';
 import { setButton } from './icons.js';
 import { startTitleScene } from './titlescene.js';
 
@@ -667,6 +668,10 @@ class Game {
     ui.speedo(ent ? ent.veh : null);
     this.sound.update(dt, weather, this.env.flash);
     this.renderer.render(this.scene, this.camera);
+    if (this.photoReq) {
+      this.photoReq = false;
+      capturePhoto(this);
+    }
   }
 
   dynamicObstacles(ent) {
@@ -793,6 +798,15 @@ class Game {
       garage: (body) => this.garagePage(body),
       players: (body) => this.net.playersPage(body),
       progress: (body) => this.activities.progressPage(body),
+      photo: (body) => {
+        body.append(el('div', { class: 'card' }, el('h3', {}, 'Take a photo'),
+          el('p', {}, 'Line up the view first (swipe or drag to turn, View to change the camera), then snap. You get a postcard with the place and time, ready to share.'),
+          el('button', { class: 'btn', onclick: () => {
+            this.ui.togglePhone(false);
+            // wait a beat so the phone has closed, then grab the next frame
+            setTimeout(() => (this.photoReq = true), 250);
+          } }, 'Snap')));
+      },
       settings: (body) => this.settingsPage(body),
     };
   }

@@ -28,6 +28,7 @@ import { Stories } from './stories.js';
 import { capturePhoto } from './photo.js';
 import { Fireworks } from './fireworks.js';
 import { Crossings } from './crossings.js';
+import { SkyLife } from './skylife.js';
 import { setButton } from './icons.js';
 import { startTitleScene } from './titlescene.js';
 
@@ -230,6 +231,7 @@ class Game {
     this.effects = new Effects(this);
     this.fireworks = new Fireworks(this);
     this.crossings = new Crossings(this);
+    this.skylife = new SkyLife(this);
     this.activities.rebuildPerson();
     this.ui.money(s.money);
     this.setupPhone();
@@ -637,6 +639,7 @@ class Game {
     this.football.update(dt);
     this.effects.update(dt);
     this.fireworks.update(dt, weather);
+    this.skylife.update(dt, weather);
 
     // camera
     const f = this.focus;

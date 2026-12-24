@@ -490,6 +490,7 @@ export class Vehicle {
         this.hitOther = hit.other || null;
         this.hitObstacle = hit.obstacle || null;
         this.hitSpeed = hard;
+        if (hard > 1.5) this.hitAt = performance.now();
       }
       const f2 = this.vx * nfx + this.vz * nfz;
       this.speed = f2;

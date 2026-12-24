@@ -2,7 +2,7 @@
 // the relief camp, the offshore island. Built from the world seed.
 import {
   NCH, CHUNK, HALF, genChunk, chunkInfo, chunkMin, terrainHeight, coastX, lineCoord, lineHasRoad, LANDMARKS,
-  creekZ, creekWidth, rng, SEED, roadAt, STATIONS, DISTRICTS, chunkOf, ISLAND, islandHeight,
+  creekZ, creekWidth, rng, SEED, roadAt, STATIONS, DISTRICTS, chunkOf, ISLAND, islandHeight, buildingsNear,
 } from './world.js';
 
 const r = rng(SEED * 7 + 3);
@@ -208,3 +208,56 @@ export const FLOOD_SPOTS = (() => {
 })();
 
 export { HALF, CHUNK, ISLAND, islandHeight };
+
+// ------------------------------------------------------------------ stunt ramps
+// Yellow-and-black ramps in parks, on the beach, at the docks and in the
+// hills. Each rises along (sin rot, cos rot) and ends in a drop.
+export const RAMP = { len: 9, w: 5, h: 2.6 };
+export const STUNTS = (() => {
+  const rr = rng(SEED * 13 + 77);
+  const out = [];
+  const spots = landChunks((c) => ['park', 'beachfront', 'docks', 'hills', 'industrial'].includes(c.type));
+  for (let tries = 0; tries < 400 && out.length < 30 && spots.length; tries++) {
+    const [cx, cz] = spots.splice(Math.floor(rr() * spots.length), 1)[0];
+    const c = genChunk(cx, cz);
+    if (c.field || c.landmark) continue;
+    const x = chunkMin(cx) + 64 + rr.range(-30, 30);
+    const z = chunkMin(cz) + 64 + rr.range(-30, 30);
+    const rot = rr.int(0, 3) * (Math.PI / 2);
+    const fx = Math.sin(rot), fz = Math.cos(rot);
+    // flat ground for the run-up and the landing, nothing in the way
+    const h0 = terrainHeight(x, z);
+    if (h0 < 1) continue;
+    let ok = true;
+    for (let d = -30; d <= 45 && ok; d += 5) {
+      const px = x + fx * d, pz = z + fz * d;
+      if (Math.abs(terrainHeight(px, pz) - h0) > 2.5 || terrainHeight(px, pz) < 0.6) ok = false;
+      for (const b of buildingsNear(px, pz, [])) if (Math.abs(px - b.x) < b.w / 2 + 4 && Math.abs(pz - b.z) < b.d / 2 + 4) ok = false;
+    }
+    for (const t of c.trees) if (Math.hypot(t.x - x, t.z - z) < 8) ok = false;
+    if (!ok || out.some((s) => Math.hypot(s.x - x, s.z - z) < 300)) continue;
+    out.push({ id: out.length, x, z, rot });
+  }
+  return out;
+})();
+
+const rampIndex = new Map();
+for (const s of STUNTS) {
+  const k = chunkOf(s.x) * 64 + chunkOf(s.z);
+  if (!rampIndex.has(k)) rampIndex.set(k, []);
+  rampIndex.get(k).push(s);
+}
+// Height of a ramp surface above the ground at (x, z), or 0. `s` gets the ramp.
+export function rampAt(x, z) {
+  const list = rampIndex.get(chunkOf(x) * 64 + chunkOf(z));
+  if (!list) return null;
+  for (const s of list) {
+    const fx = Math.sin(s.rot), fz = Math.cos(s.rot);
+    const dx = x - s.x, dz = z - s.z;
+    const along = dx * fx + dz * fz; // -len/2 .. len/2
+    const side = dx * fz - dz * fx;
+    if (Math.abs(side) > RAMP.w / 2 || Math.abs(along) > RAMP.len / 2) continue;
+    return { s, h: ((along + RAMP.len / 2) / RAMP.len) * RAMP.h, base: terrainHeight(s.x, s.z) };
+  }
+  return null;
+}

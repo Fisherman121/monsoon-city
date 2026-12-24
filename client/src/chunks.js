@@ -10,6 +10,7 @@ import {
   RAIL, LANDMARKS, FIELD,
 } from '../../shared/world.js';
 import { makeFacade, makeGlass, makeSigns, signUV, stationSignIndex } from './textures.js';
+import { STUNTS, RAMP } from '../../shared/places.js';
 
 const BAY = 3.2;
 
@@ -431,6 +432,7 @@ export class ChunkManager {
     for (const b of data.buildings) buildingDetail(B, b);
     for (const t of data.trees) treeModel(B.plain, t);
     for (const p of data.props) propModel(B, p, this);
+    for (const st of STUNTS) if (chunkOf(st.x) === cx && chunkOf(st.z) === cz) rampModel(B.plain, st);
     infrastructure(B, cx, cz);
 
     const dyn = [];
@@ -812,6 +814,37 @@ function treeModel(P, t) {
 
 // ---------------------------------------------------------------- props
 
+// A stunt ramp: a striped wedge rising along its direction
+function rampModel(P, st) {
+  const fx = Math.sin(st.rot), fz = Math.cos(st.rot);
+  const sx = fz, sz = -fx; // sideways
+  const y0 = terrainHeight(st.x, st.z) - 0.3;
+  const L = RAMP.len / 2, W = RAMP.w / 2, H = RAMP.h + 0.3;
+  const pt = (a, s2, h) => [st.x + fx * a + sx * s2, y0 + h, st.z + fz * a + sz * s2];
+  const c = [st.x, y0 + H / 3, st.z];
+  const face = (q, color) => {
+    const [a, b, , d] = q;
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    const vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const m = q.reduce((acc, p) => [acc[0] + p[0] / q.length, acc[1] + p[1] / q.length, acc[2] + p[2] / q.length], [0, 0, 0]);
+    const out = nx * (m[0] - c[0]) + ny * (m[1] - c[1]) + nz * (m[2] - c[2]) >= 0;
+    if (q.length === 4) out ? P.quad(q[0], q[1], q[2], q[3], color) : P.quad(q[0], q[3], q[2], q[1], color);
+    else out ? P.tri(q[0], q[1], q[2], color) : P.tri(q[0], q[2], q[1], color);
+  };
+  // the running surface in yellow and black bands
+  const n = 6;
+  for (let i = 0; i < n; i++) {
+    const a0 = -L + (i / n) * 2 * L, a1 = -L + ((i + 1) / n) * 2 * L;
+    const h0 = 0.3 + (i / n) * (H - 0.3), h1 = 0.3 + ((i + 1) / n) * (H - 0.3);
+    face([pt(a0, -W, h0), pt(a0, W, h0), pt(a1, W, h1), pt(a1, -W, h1)], i % 2 ? '#1b1b1b' : '#ffc928');
+  }
+  face([pt(L, -W, 0), pt(L, W, 0), pt(L, W, H), pt(L, -W, H)], '#6b6f75'); // back
+  face([pt(-L, -W, 0), pt(L, -W, 0), pt(L, -W, H), pt(-L, -W, 0.3)], '#8a8f96');
+  face([pt(-L, W, 0), pt(L, W, 0), pt(L, W, H), pt(-L, W, 0.3)], '#8a8f96');
+  face([pt(-L, -W, 0), pt(-L, W, 0), pt(-L, W, 0.3), pt(-L, -W, 0.3)], '#ffc928');
+}
+
 function propModel(B, p) {
   const P = B.plain;
   const y = terrainHeight(p.x, p.z);
@@ -844,6 +877,14 @@ function propModel(B, p) {
         P.box(p.x + dx * cs + dz * sn, y, p.z - dx * sn + dz * cs, 0.08, 2.4, 0.08, '#555');
       }
       P.box(p.x, y + 2.4, p.z, 3.4, 0.12, 2.2, p.c, { rot });
+      break;
+    }
+    case 'atm': {
+      P.box(p.x, y, p.z, 1.4, 2.5, 1.2, '#e8e2d4', { rot: p.rot });
+      P.box(p.x, y + 2.5, p.z, 1.6, 0.35, 1.4, '#1e6fb8', { rot: p.rot });
+      const fx = Math.sin(p.rot), fz = Math.cos(p.rot);
+      P.box(p.x + fx * 0.61, y + 1.1, p.z + fz * 0.61, 0.8, 0.6, 0.05, '#2b3a4a', { rot: p.rot });
+      B.glow.box(p.x + fx * 0.62, y + 1.75, p.z + fz * 0.62, 0.7, 0.18, 0.04, '#7fd3ff');
       break;
     }
     case 'busstop': {

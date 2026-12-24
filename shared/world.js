@@ -715,6 +715,7 @@ export function genChunk(cx, cz) {
       }
     }
     for (const [dx, dz] of [[-14, -14], [14, -14], [-14, 14], [14, 14]]) out.props.push({ t: 'lamp', x: mx + dx, z: mz + dz, rot: 0 });
+    out.props.push({ t: 'atm', x: mx + 11, z: mz, rot: -Math.PI / 2 });
     addTree(mx, mz, 'banyan', 1.3);
   } else if (t === 'docks') {
     const dc = x0 + 64 - coastX(z0 + 64);

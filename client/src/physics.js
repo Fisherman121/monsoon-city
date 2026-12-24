@@ -1,6 +1,7 @@
 // Movement for the player on foot and for every drivable vehicle.
 // Arcade rules: snappy, forgiving, with drifts, jumps and splashes.
 
+import { rampAt } from '../../shared/places.js';
 import {
   buildingsNear, groundHeight, terrainHeight, genChunk, chunkOf, NCH, HALF, roadAt,
 } from '../../shared/world.js';
@@ -28,7 +29,7 @@ function obstaclesNear(x, z) {
         c.obs = [];
         for (const t of c.trees) c.obs.push({ x: t.x, z: t.z, r: t.type === 'banyan' ? 1.0 * t.s : 0.35 * t.s });
         for (const p of c.props) {
-          const r = p.t === 'lamp' ? 0.2 : p.t === 'stall' ? 1.4 : p.t === 'tank' ? 7.2 : p.t === 'bandstand' ? 6.2 : p.t === 'busstop' ? 1.2 : p.t === 'radio' ? 4 : 0;
+          const r = p.t === 'lamp' ? 0.2 : p.t === 'stall' ? 1.4 : p.t === 'tank' ? 7.2 : p.t === 'bandstand' ? 6.2 : p.t === 'busstop' ? 1.2 : p.t === 'radio' ? 4 : p.t === 'atm' ? 0.8 : 0;
           if (r) c.obs.push({ x: p.x, z: p.z, r, kind: p.t });
         }
       }
@@ -110,6 +111,11 @@ export function support(x, z, y, step = 0.7) {
   const list = buildingsNear(x, z, nearList);
   for (const b of list) {
     if (Math.abs(x - b.x) <= b.w / 2 && Math.abs(z - b.z) <= b.d / 2 && y >= b.top - step && b.top > g) g = b.top;
+  }
+  const ramp = rampAt(x, z);
+  if (ramp) {
+    const top = ramp.base + ramp.h;
+    if (y >= top - step && top > g) g = top;
   }
   return g;
 }

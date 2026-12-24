@@ -135,6 +135,14 @@ export class Input {
     for (const btn of root.querySelectorAll('[data-act]')) {
       const act = btn.dataset.act;
       btn.addEventListener('touchstart', (e) => {
+        if (act === 'sprint' && this.sprintToggles) {
+          // on foot, Run is a switch: tap once to run, tap again to walk
+          this.runOn = !this.runOn;
+          btn.classList.toggle('on', this.runOn);
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
         this.held.add(act);
         this.pressed.add(act);
         btn.classList.add('down');
@@ -150,6 +158,12 @@ export class Input {
       btn.addEventListener('touchcancel', up, { passive: false });
       // let mouse clicks work too (for testing on a laptop with touch UI)
       btn.addEventListener('mousedown', (e) => {
+        if (act === 'sprint' && this.sprintToggles) {
+          this.runOn = !this.runOn;
+          btn.classList.toggle('on', this.runOn);
+          e.stopPropagation();
+          return;
+        }
         this.held.add(act);
         this.pressed.add(act);
         e.stopPropagation();
@@ -195,7 +209,7 @@ export class Input {
     this.move.y = y;
     const h = this.held;
     const t = this.typing;
-    this.sprint = !t && (k.has('ShiftLeft') || k.has('ShiftRight') || h.has('sprint') || !!gpBtn.sprint || (this.stick.id !== null && Math.hypot(this.stick.x, this.stick.y) > 0.92));
+    this.sprint = !t && (k.has('ShiftLeft') || k.has('ShiftRight') || h.has('sprint') || (this.sprintToggles && this.runOn) || !!gpBtn.sprint || (this.stick.id !== null && Math.hypot(this.stick.x, this.stick.y) > 0.92));
     this.jumpHeld = !t && (k.has('Space') || h.has('jump') || !!gpBtn.jump);
     this.gas = gpBtn.gas || 0;
     this.brake = gpBtn.brake || 0;

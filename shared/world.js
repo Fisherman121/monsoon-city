@@ -646,7 +646,8 @@ export function genChunk(cx, cz) {
       // a shared height profile so rooftops are jumpable
       for (let i = 0; i < nx; i++)
         for (let j = 0; j < nz; j++) {
-          const gap = r.range(0.9, 2.2);
+          // narrow seams, not alleys: you cross them over the rooftops
+          const gap = r.range(0.25, 0.55);
           const floors = r.int(2, 5);
           const h = floors * 3.2 + 0.6;
           const edge = i === 0 || j === 0 || i === nx - 1 || j === nz - 1;
@@ -921,3 +922,26 @@ export function hashString(s) {
 }
 
 export { hash01, rng, clamp, lerp, smoothstep, fbm, valueNoise, hashInt };
+
+// Solid things on a building's roof (stair rooms, water tanks), so you bump
+// into them on a rooftop run. Matches what chunks.js draws.
+export function roofFeatures(b) {
+  if (b._roof) return b._roof;
+  const out = [];
+  const box = (x, z, w, d, h) => out.push({ x, z, w, d, base: b.top, top: b.top + h });
+  if (b.style === 'old' && !b.tiled) {
+    const r = rng(b.seed);
+    if (b.tanks) {
+      const tx = b.x + r.range(-1, 1);
+      const tz = b.z + r.range(-1, 1);
+      r.chance(0.5);
+      box(tx, tz, 1.5, 1.5, 0.6 + 1.7 * 0.8);
+    }
+    if (r.chance(0.35)) box(b.x - b.w / 4, b.z - b.d / 4, 2.6, 2.6, 2.4);
+  } else if (b.style === 'apartment') {
+    for (let i = 0; i < (b.tanks || 1); i++) box(b.x - b.w / 3 + i * 2.6, b.z + b.d / 4, 1.8, 1.8, 2.3);
+    box(b.x + b.w / 4, b.z - b.d / 4, 3, 3.4, 2.6);
+  }
+  b._roof = out;
+  return out;
+}

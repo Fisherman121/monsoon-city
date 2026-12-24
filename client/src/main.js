@@ -51,7 +51,7 @@ class Game {
     this.canvas = $('game');
     this.input = new Input(this.canvas, $('touch'));
     if (this.input.touch) document.body.classList.add('touch');
-    for (const [id, icon, label] of [['tb-jump', 'jump', 'Jump'], ['tb-enter', 'enter', 'Get in'], ['tb-sprint', 'run', 'Run'], ['tb-horn', 'horn', 'Horn'], ['tb-map', 'map', 'Map'], ['tb-phone', 'phone', 'Phone'], ['tb-chat', 'chat', 'Chat'], ['tb-wave', 'wave', 'Wave'], ['tb-cam', 'cam', 'View']]) setButton($(id), icon, label);
+    for (const [id, icon, label] of [['tb-jump', 'jump', 'Jump'], ['tb-enter', 'enter', 'Get in'], ['tb-sprint', 'run', 'Run'], ['tb-horn', 'horn', 'Horn'], ['tb-phone', 'phone', 'Phone'], ['tb-chat', 'chat', 'Chat'], ['tb-wave', 'wave', 'Wave'], ['tb-cam', 'cam', 'View']]) setButton($(id), icon, label);
     this.clock = new THREE.Clock();
     this.timeOffset = 0; // server time - local time
     this.vehicles = [];
@@ -157,6 +157,25 @@ class Game {
     this.env = new Environment(this.scene, q);
     this.cam = new FollowCam(this.camera);
     this.ui = new UI(this);
+    // tap the small map to open the big one
+    const openFromMini = (x, y) => {
+      const mm = $('minimap');
+      if (!mm || this.ui.mapOpen || this.ui.phoneOpen) return false;
+      const r = mm.getBoundingClientRect();
+      if (Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2)) > r.width / 2 + 6) return false;
+      this.ui.toggleMap(true);
+      return true;
+    };
+    window.addEventListener('touchstart', (e) => {
+      const t = e.changedTouches[0];
+      if (t && openFromMini(t.clientX, t.clientY)) {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    }, { capture: true, passive: false });
+    window.addEventListener('mousedown', (e) => {
+      if (openFromMini(e.clientX, e.clientY)) e.stopPropagation();
+    }, { capture: true });
     this.mapImg = new MapImage(q.name === 'low' ? 1024 : 2048);
     this.blobTex = makeBlob();
     this.viewpointCount = VIEWPOINTS.length;
@@ -417,6 +436,7 @@ class Game {
     if (dt > 0.1) dt = 0.1;
     this.adaptResolution(dt);
     const t = this.now();
+    this.input.sprintToggles = !this.driving && !this.riding;
     const { look, zoom } = this.input.poll();
     if (this.save.invertY) look.dy = -look.dy;
     look.dx *= this.save.sens;
@@ -530,9 +550,11 @@ class Game {
       if (eb) eb.classList.remove('idle');
       setButton($('tb-jump'), 'drift', 'Drift');
       setButton($('tb-sprint'), 'turbo', 'Turbo');
+      $('tb-sprint').classList.remove('on');
     } else {
       setButton($('tb-jump'), 'jump', 'Jump');
-      setButton($('tb-sprint'), 'run', 'Run');
+      setButton($('tb-sprint'), 'run', this.input.runOn ? 'Running' : 'Run');
+      $('tb-sprint').classList.toggle('on', !!this.input.runOn);
     }
 
     // other vehicles (parked ones that were bumped, summoned, etc.)

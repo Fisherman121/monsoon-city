@@ -65,14 +65,25 @@ export function makePerson(opts = {}) {
     b.box(0, -0.6, 0, 0.14, 0.6, 0.14, shirt);
     b.box(0, -0.725, 0, 0.13, 0.13, 0.13, skin);
   };
-  const leg = (b) => {
-    b.box(0, -0.86, 0, 0.17, 0.86, 0.17, pants);
-    b.box(0, -0.93, 0.05, 0.18, 0.1, 0.28, '#222');
+  // legs bend at the knee so running reads clearly from behind
+  const thigh = (b) => b.box(0, -0.45, 0, 0.17, 0.45, 0.17, pants);
+  const shin = (b) => {
+    b.box(0, -0.4, 0, 0.16, 0.42, 0.16, pants);
+    b.box(0, -0.48, 0.05, 0.18, 0.1, 0.28, '#222');
+  };
+  const legPart = (x) => {
+    const hip = limb(`t${pants}`, thigh, x, 0.9);
+    const knee = new THREE.Group();
+    knee.position.set(0, -0.45, 0);
+    knee.add(personPart(`s${pants}`, shin));
+    hip.add(knee);
+    hip.userData.knee = knee;
+    return hip;
   };
   const armL = limb(`a${shirt}${skin}`, arm, -0.33, 1.64);
   const armR = limb(`a${shirt}${skin}`, arm, 0.33, 1.64);
-  const legL = limb(`l${pants}`, leg, -0.12, 0.9);
-  const legR = limb(`l${pants}`, leg, 0.12, 0.9);
+  const legL = legPart(-0.12);
+  const legR = legPart(0.12);
   const head = null;
   let umbrella = null;
   if (opts.umbrella) {
@@ -97,26 +108,36 @@ export function animatePerson(g, pose, speed, dt) {
   const k = pose === 'run' ? 1.0 : pose === 'walk' ? 0.55 : 0;
   u.body.position.y = 0;
   u.body.rotation.x = 0;
+  const kneeL = u.legL.userData.knee, kneeR = u.legR.userData.knee;
+  let bendL = 0, bendR = 0;
   if (pose === 'walk' || pose === 'run') {
-    u.legL.rotation.x = s * k;
-    u.legR.rotation.x = -s * k;
-    u.armL.rotation.x = -s * k * 0.9;
-    u.armR.rotation.x = s * k * 0.9;
-    u.body.position.y = Math.abs(Math.cos(u.phase)) * 0.06 * k;
-    u.body.rotation.x = pose === 'run' ? 0.12 : 0;
+    const run = pose === 'run';
+    u.legL.rotation.x = s * k * (run ? 1.05 : 1);
+    u.legR.rotation.x = -s * k * (run ? 1.05 : 1);
+    // the knee folds as the leg swings back and lifts the foot
+    const c = Math.cos(u.phase);
+    bendL = Math.max(0, s * 0.6 + c * 0.8) * k * (run ? 1.6 : 0.9);
+    bendR = Math.max(0, -s * 0.6 - c * 0.8) * k * (run ? 1.6 : 0.9);
+    u.armL.rotation.x = -s * k * (run ? 1.2 : 0.9);
+    u.armR.rotation.x = s * k * (run ? 1.2 : 0.9);
+    u.body.position.y = Math.abs(c) * (run ? 0.11 : 0.05);
+    u.body.rotation.x = run ? 0.2 : 0.03;
   } else if (pose === 'glide') {
     u.legL.rotation.x = 0.3 + s * 0.1;
     u.legR.rotation.x = -0.1 - s * 0.1;
     u.armR.rotation.x = -3.0;
     u.armL.rotation.x = -0.4;
   } else if (pose === 'jump') {
-    u.legL.rotation.x = 0.6;
-    u.legR.rotation.x = -0.3;
+    u.legL.rotation.x = -0.7;
+    u.legR.rotation.x = 0.2;
+    bendL = 1.2;
+    bendR = 0.7;
     u.armL.rotation.x = -2.4;
     u.armR.rotation.x = -2.4;
   } else if (pose === 'sit' || pose === 'ride') {
     u.legL.rotation.x = -1.45;
     u.legR.rotation.x = -1.45;
+    bendL = bendR = 1.35;
     u.armL.rotation.x = pose === 'ride' ? -1.2 : -0.3;
     u.armR.rotation.x = pose === 'ride' ? -1.2 : -0.3;
   } else if (pose === 'swim') {
@@ -131,6 +152,8 @@ export function animatePerson(g, pose, speed, dt) {
     u.armR.rotation.x = -2.6 - s * 0.4;
     u.legL.rotation.x = -0.5 + s * 0.5;
     u.legR.rotation.x = -0.5 - s * 0.5;
+    bendL = 0.6 - s * 0.5;
+    bendR = 0.6 + s * 0.5;
   } else if (pose === 'wave') {
     u.armR.rotation.z = 2.6 + Math.sin(u.phase * 3) * 0.3;
     u.armR.rotation.x = 0;
@@ -144,6 +167,11 @@ export function animatePerson(g, pose, speed, dt) {
     u.armR.rotation.z = 0;
   }
   if (pose !== 'wave') u.armR.rotation.z = 0;
+  if (kneeL) {
+    const f = Math.min(1, dt * 18);
+    kneeL.rotation.x += (bendL - kneeL.rotation.x) * f;
+    kneeR.rotation.x += (bendR - kneeR.rotation.x) * f;
+  }
 }
 
 // ------------------------------------------------------------------ vehicles
@@ -174,6 +202,41 @@ function wheel(r, w, x, y, z) {
   grp.rotation.order = 'YXZ';
   grp.add(g, hub, spoke);
   return grp;
+}
+
+// Extrude a convex side profile [[z, y], ...] across x = -hw..hw.
+function prism(b, pts, hw, color) {
+  const n = pts.length;
+  let cz = 0, cy = 0;
+  for (const [z, y] of pts) {
+    cz += z / n;
+    cy += y / n;
+  }
+  // outer faces
+  for (let i = 0; i < n; i++) {
+    const [z0, y0] = pts[i];
+    const [z1, y1] = pts[(i + 1) % n];
+    const a = [-hw, y0, z0], bb = [hw, y0, z0], c = [hw, y1, z1], d = [-hw, y1, z1];
+    // outward if the edge normal points away from the centre
+    const nz = y1 - y0, ny = -(z1 - z0);
+    const mz = (z0 + z1) / 2 - cz, my = (y0 + y1) / 2 - cy;
+    if (nz * mz + ny * my >= 0) b.quad(a, bb, c, d, color);
+    else b.quad(a, d, c, bb, color);
+  }
+  // the two sides, as fans
+  for (const sx of [-1, 1]) {
+    const x = sx * hw;
+    for (let i = 1; i < n - 1; i++) {
+      const p0 = [x, pts[0][1], pts[0][0]], p1 = [x, pts[i][1], pts[i][0]], p2 = [x, pts[i + 1][1], pts[i + 1][0]];
+      const ux = p1[0] - p0[0], uy = p1[1] - p0[1], uz = p1[2] - p0[2];
+      const vx = p2[0] - p0[0], vy = p2[1] - p0[1], vz = p2[2] - p0[2];
+      const nx = uy * vz - uz * vy;
+      void ux;
+      void vx;
+      if (nx * sx >= 0) b.tri(p0, p1, p2, color);
+      else b.tri(p0, p2, p1, color);
+    }
+  }
 }
 
 function merged(fill) {
@@ -214,67 +277,162 @@ export function makeVehicle(type, color, opts = {}) {
   } else if (type === 'scooter' || type === 'bike') {
     const bike = type === 'bike';
     root.add(merged((b, gl) => {
-      b.box(0, 0.35, -0.1, 0.4, 0.35, 1.2, c);
-      b.box(0, 0.7, -0.35, 0.36, 0.15, 0.7, '#1e1e1e');
       if (bike) {
-        b.box(0, 0.62, 0.3, 0.42, 0.35, 0.6, c);
-        b.box(0, 0.9, 0.62, 0.3, 0.2, 0.15, '#9fd3ff');
+        // sports bike: fairing and tank, tail, engine, exhaust
+        prism(b, [[-0.2, 0.52], [0.55, 0.45], [0.85, 0.62], [0.78, 1.02], [0.42, 0.96], [-0.2, 0.92]], 0.2, c);
+        prism(b, [[-0.95, 0.76], [-0.2, 0.62], [-0.2, 0.86], [-0.95, 0.94]], 0.15, c);
+        b.box(0, 0.3, 0.05, 0.32, 0.34, 0.6, '#2f2f2f');
+        b.box(0.2, 0.34, -0.65, 0.1, 0.1, 0.6, '#9a9a9a');
+        b.box(0, 0.86, -0.35, 0.28, 0.08, 0.55, '#1e1e1e');
+        b.box(0, 1.0, 0.7, 0.28, 0.2, 0.04, '#9fd3ff');
+        b.box(0, 0.58, 0.68, 0.06, 0.4, 0.06, '#666');
+        b.box(0, 0.98, 0.48, 0.55, 0.05, 0.05, '#333');
+        gl.box(0, 0.8, 0.84, 0.16, 0.12, 0.05, '#fff7d6');
+        gl.box(0, 0.8, -0.96, 0.14, 0.07, 0.04, '#ff2b2b');
       } else {
-        b.box(0, 0.35, 0.55, 0.42, 0.7, 0.2, c);
-        b.box(0, 0.25, 0.25, 0.35, 0.1, 0.5, '#2b2b2b');
+        // step-through scooter: floorboard, front shield, rounded rear body
+        b.box(0, 0.26, 0.15, 0.34, 0.08, 0.6, '#2b2b2b');
+        prism(b, [[0.45, 0.28], [0.62, 0.3], [0.72, 0.9], [0.62, 1.06], [0.5, 1.0]], 0.22, c);
+        prism(b, [[-0.85, 0.32], [-0.12, 0.3], [-0.04, 0.52], [-0.22, 0.74], [-0.82, 0.78], [-0.97, 0.58]], 0.21, c);
+        b.box(0, 0.78, -0.48, 0.3, 0.12, 0.7, '#1e1e1e');
+        b.box(0, 0.6, 0.68, 0.18, 0.06, 0.42, c);
+        b.box(0, 1.0, 0.62, 0.22, 0.16, 0.2, c);
+        b.box(0, 1.08, 0.6, 0.62, 0.05, 0.06, '#333');
+        b.box(0, 0.6, -0.98, 0.3, 0.1, 0.06, '#f4f1ea');
+        gl.box(0, 1.03, 0.73, 0.14, 0.1, 0.03, '#fff7d6');
+        gl.box(0, 0.62, -1.0, 0.18, 0.07, 0.03, '#ff2b2b');
       }
-      b.box(0, 1.05, 0.6, 0.62, 0.05, 0.05, '#333');
-      gl.box(0, 0.85, 0.72, 0.18, 0.12, 0.05, '#fff7d6');
-      gl.box(0, 0.55, -0.71, 0.2, 0.08, 0.04, '#ff2b2b');
     }));
-    wheels.push(wheel(0.3, 0.14, 0, 0.3, 0.65), wheel(0.3, 0.14, 0, 0.3, -0.6));
-    seats = [[0, 0.32, -0.25], [0, 0.4, -0.75]];
+    wheels.push(wheel(0.3, 0.14, 0, 0.3, bike ? 0.7 : 0.66), wheel(0.3, 0.14, 0, 0.3, -0.62));
+    seats = bike ? [[0, 0.55, -0.25], [0, 0.6, -0.72]] : [[0, 0.55, -0.3], [0, 0.6, -0.72]];
     rider = 'ride';
   } else if (type === 'auto') {
+    // a three-wheeler: narrow nose over one front wheel, open sides, a
+    // passenger bench at the back and a black canvas hood over everything
+    const AUTO = ['#ffc928', '#2e8b3e', '#1f7a4a', '#ffc928'];
+    const body = AUTO.includes(c) ? c : AUTO[Math.abs([...c].reduce((h, ch) => h * 31 + ch.charCodeAt(0), 7)) % AUTO.length];
+    const trim = body === '#ffc928' ? '#1b1b1b' : '#ffc928';
+    const hood = '#1b1b1b';
     root.add(merged((b, gl) => {
-      b.box(0, 0.3, 0, 1.35, 0.25, 2.4, '#1f1f1f');
-      b.box(0, 0.55, -0.35, 1.35, 0.75, 1.5, c === '#c0392b' ? '#2ecc40' : c);
-      b.box(0, 0.55, 0.85, 0.95, 0.85, 0.55, '#f4d03f');
-      b.box(0, 1.4, -0.1, 1.42, 0.75, 2.3, '#1b1b1b', { top: true });
-      b.box(0, 2.15, -0.1, 1.42, 0.08, 2.3, '#1b1b1b');
-      b.box(0, 1.35, 0.95, 0.9, 0.7, 0.05, '#a9cce3');
-      b.box(0, 0.6, -0.4, 1.0, 0.45, 0.5, '#7b241c');
-      gl.box(0, 0.95, 1.14, 0.25, 0.18, 0.05, '#fff7d6');
-      gl.box(-0.55, 0.6, -1.11, 0.15, 0.12, 0.05, '#ff2b2b');
-      gl.box(0.55, 0.6, -1.11, 0.15, 0.12, 0.05, '#ff2b2b');
+      // chassis and floor
+      b.box(0, 0.3, -0.15, 1.28, 0.14, 2.2, '#262626');
+      // rear tub round the passengers
+      b.box(0, 0.44, -0.65, 1.38, 0.5, 1.05, body);
+      b.box(0, 0.94, -0.65, 1.4, 0.06, 1.07, trim);
+      // engine cover and tail with number plate
+      b.box(0, 0.34, -1.3, 1.22, 0.42, 0.28, body);
+      b.box(0, 0.42, -1.45, 0.42, 0.2, 0.03, '#f4f1ea');
+      // nose: steps in towards the front like the real thing
+      b.box(0, 0.44, 0.05, 1.12, 0.62, 0.35, body);
+      b.box(0, 0.42, 0.42, 0.9, 0.6, 0.4, body);
+      b.box(0, 0.42, 0.78, 0.66, 0.56, 0.35, body);
+      b.box(0, 0.4, 1.06, 0.42, 0.5, 0.22, body);
+      b.box(0, 0.9, 1.0, 0.36, 0.06, 0.32, trim);
+      // front mudguard and fork
+      b.box(0, 0.6, 1.0, 0.24, 0.08, 0.55, '#262626');
+      b.box(0, 0.3, 1.0, 0.06, 0.32, 0.06, '#555');
+      // windscreen in a frame, handlebar
+      b.box(-0.5, 0.95, 0.5, 0.05, 1.15, 0.05, '#2a2a2a');
+      b.box(0.5, 0.95, 0.5, 0.05, 1.15, 0.05, '#2a2a2a');
+      b.box(0, 1.05, 0.52, 0.95, 0.9, 0.03, '#9fc3d6');
+      b.box(0, 1.02, 0.36, 0.72, 0.04, 0.04, '#222');
+      // seats
+      b.box(0, 0.62, 0.18, 0.55, 0.16, 0.45, '#3b2a20');
+      b.box(0, 0.62, -0.72, 1.18, 0.16, 0.6, '#5a2d22');
+      b.box(0, 0.78, -1.08, 1.18, 0.62, 0.12, '#5a2d22');
+      // hood: posts, roof, rounded edges and the rear canvas
+      for (const x of [-0.66, 0.66]) {
+        b.box(x, 0.94, -0.12, 0.05, 1.2, 0.05, '#2a2a2a');
+        b.box(x, 0.94, -1.12, 0.05, 1.2, 0.05, '#2a2a2a');
+      }
+      b.box(0, 2.1, -0.32, 1.42, 0.1, 1.95, hood);
+      b.box(0, 2.2, -0.32, 1.2, 0.07, 1.8, hood);
+      b.box(-0.7, 1.86, -0.32, 0.05, 0.24, 1.95, hood);
+      b.box(0.7, 1.86, -0.32, 0.05, 0.24, 1.95, hood);
+      b.box(0, 1.95, 0.62, 1.2, 0.18, 0.08, hood);
+      b.box(0, 1.25, -1.2, 1.36, 0.85, 0.06, hood);
+      b.box(0, 1.55, -1.23, 0.6, 0.25, 0.02, '#7f8c8d');
+      // stripe along the side
+      b.box(-0.7, 0.66, -0.65, 0.02, 0.07, 1.0, trim);
+      b.box(0.7, 0.66, -0.65, 0.02, 0.07, 1.0, trim);
+      // lights
+      gl.box(0, 0.98, 1.12, 0.2, 0.16, 0.06, '#fff7d6');
+      gl.box(-0.5, 0.5, -1.45, 0.14, 0.1, 0.04, '#ff2b2b');
+      gl.box(0.5, 0.5, -1.45, 0.14, 0.1, 0.04, '#ff2b2b');
     }));
-    wheels.push(wheel(0.28, 0.16, 0, 0.28, 1.0), wheel(0.28, 0.16, -0.62, 0.28, -0.85), wheel(0.28, 0.16, 0.62, 0.28, -0.85));
-    seats = [[0, 0.55, 0.35], [-0.35, 0.6, -0.5], [0.35, 0.6, -0.5]];
+    wheels.push(wheel(0.26, 0.14, 0, 0.26, 1.0), wheel(0.26, 0.16, -0.6, 0.26, -0.95), wheel(0.26, 0.16, 0.6, 0.26, -0.95));
+    seats = [[0, 0.8, 0.12], [-0.33, 0.8, -0.78], [0.33, 0.8, -0.78]];
   } else if (type === 'hatch' || type === 'sports' || type === 'jeep') {
     const L = VEHICLES[type].len, W = VEHICLES[type].wid;
     const sports = type === 'sports';
     const jeep = type === 'jeep';
-    const lift = jeep ? 0.35 : 0;
+    const lift = jeep ? 0.3 : 0;
+    const glass = '#24323f';
+    // side profiles (z forward, y up), extruded across the width
+    const shapes = {
+      hatch: {
+        body: [[-1.9, 0.3], [1.9, 0.3], [1.93, 0.62], [1.8, 0.84], [0.95, 0.95], [-1.75, 0.97], [-1.9, 0.84]],
+        cabin: [[0.9, 0.95], [0.15, 1.52], [-1.35, 1.54], [-1.72, 0.97]],
+      },
+      sports: {
+        body: [[-2.15, 0.26], [2.15, 0.26], [2.2, 0.46], [1.95, 0.64], [0.55, 0.8], [-1.85, 0.84], [-2.15, 0.7]],
+        cabin: [[0.55, 0.8], [-0.15, 1.2], [-0.95, 1.2], [-1.7, 0.84]],
+      },
+      jeep: {
+        body: [[-2.0, 0.32], [2.0, 0.32], [2.02, 0.95], [1.9, 1.05], [-2.0, 1.05]],
+        cabin: [[0.85, 1.05], [0.62, 1.9], [-1.95, 1.9], [-1.98, 1.05]],
+      },
+    }[type];
     root.add(merged((b, gl) => {
-      const bodyH = sports ? 0.5 : 0.65;
-      b.box(0, 0.3 + lift, 0, W, bodyH, L, c);
-      // cabin
-      const cl = sports ? L * 0.42 : jeep ? L * 0.55 : L * 0.55;
-      const ch = sports ? 0.45 : 0.62;
-      b.box(0, 0.3 + bodyH + lift, sports ? -0.2 : -0.15, W * 0.9, ch, cl, '#2c3e50', { topColor: c });
-      b.box(0, 0.3 + bodyH + lift + 0.05, sports ? -0.2 + cl / 2 : -0.15 + cl / 2, W * 0.82, ch - 0.1, 0.04, '#a9cce3');
-      b.box(0, 0.3 + bodyH + lift + 0.05, sports ? -0.2 - cl / 2 : -0.15 - cl / 2, W * 0.82, ch - 0.1, 0.04, '#7fa6c2');
-      b.box(0, 0.25 + lift, L / 2 + 0.02, W * 0.95, 0.2, 0.08, '#555');
-      b.box(0, 0.25 + lift, -L / 2 - 0.02, W * 0.95, 0.2, 0.08, '#555');
+      prism(b, shapes.body.map(([z, y]) => [z, y + lift]), W / 2, c);
+      prism(b, shapes.cabin.map(([z, y]) => [z, y + lift]), W / 2 - (jeep ? 0.06 : 0.14), glass);
+      // roof panel and pillars in the body colour
+      const cab = shapes.cabin;
+      const roofY = cab[1][1] + lift;
+      const rz0 = cab[2][0], rz1 = cab[1][0];
+      b.box(0, roofY, (rz0 + rz1) / 2, W - (jeep ? 0.1 : 0.26), 0.05, rz1 - rz0 + 0.06, jeep ? '#2b2b2b' : c);
+      const pillar = (z0, y0, z1, y1) => {
+        for (const sx of [-1, 1]) {
+          const x = sx * (W / 2 - (jeep ? 0.05 : 0.13));
+          b.quad([x, y0, z0 - 0.06], [x, y0, z0 + 0.06], [x, y1, z1 + 0.06], [x, y1, z1 - 0.06], c);
+          b.quad([x, y0, z0 + 0.06], [x, y0, z0 - 0.06], [x, y1, z1 - 0.06], [x, y1, z1 + 0.06], c);
+        }
+      };
+      pillar(cab[0][0], cab[0][1] + lift, cab[1][0], cab[1][1] + lift);
+      pillar((cab[0][0] + cab[3][0]) / 2 + 0.1, cab[0][1] + lift, (cab[1][0] + cab[2][0]) / 2 + 0.1, cab[1][1] + lift);
+      pillar(cab[3][0], cab[3][1] + lift, cab[2][0], cab[2][1] + lift);
+      // bumpers, grille, number plates, mirrors
+      const fz = shapes.body[1][0], rz = shapes.body[0][0];
+      b.box(0, 0.22 + lift, fz + 0.03, W * 0.98, 0.2, 0.14, '#3a3a3a');
+      b.box(0, 0.22 + lift, rz - 0.03, W * 0.98, 0.2, 0.14, '#3a3a3a');
+      b.box(0, 0.45 + lift, fz + 0.04, W * 0.45, 0.16, 0.05, '#1e1e1e');
+      b.box(0, 0.32 + lift, fz + 0.1, 0.45, 0.12, 0.02, '#f4f1ea');
+      b.box(0, 0.34 + lift, rz - 0.1, 0.45, 0.12, 0.02, '#f4f1ea');
+      for (const sx of [-1, 1]) b.box(sx * (W / 2 + 0.06), cab[0][1] + lift + 0.05, cab[0][0] - 0.15, 0.14, 0.1, 0.18, c);
+      // wheel arches
+      const wzA = L / 2 - 0.65;
+      for (const sx of [-1, 1]) for (const z of [wzA, -wzA]) b.box(sx * (W / 2 + 0.005), 0.28 + lift, z, 0.02, 0.5, 0.9, '#1b1b1b');
       if (jeep) {
-        b.box(0, 0.3 + bodyH + lift + ch, -0.15, W * 0.95, 0.08, cl, '#333');
-        b.box(0, 0.55 + lift, -L / 2 - 0.25, 0.6, 0.6, 0.3, '#222');
+        // spare wheel, roof rack, bull bar
+        b.cyl(0, 0.55 + lift, rz - 0.15, 0.38, 0.22, '#1d1d1d', 10, 0.38);
+        b.box(0, 1.95 + lift, -0.55, W * 0.9, 0.06, 2.4, '#3d3d3d');
+        b.box(0, 0.25 + lift, fz + 0.12, W * 0.8, 0.5, 0.06, '#555');
       }
-      if (sports) b.box(0, 0.85, -L / 2 + 0.2, W * 0.9, 0.06, 0.35, '#222');
-      gl.box(-W / 2 + 0.25, 0.6 + lift, L / 2 + 0.03, 0.32, 0.14, 0.04, '#fff7d6');
-      gl.box(W / 2 - 0.25, 0.6 + lift, L / 2 + 0.03, 0.32, 0.14, 0.04, '#fff7d6');
-      gl.box(-W / 2 + 0.22, 0.6 + lift, -L / 2 - 0.03, 0.3, 0.14, 0.04, '#ff2b2b');
-      gl.box(W / 2 - 0.22, 0.6 + lift, -L / 2 - 0.03, 0.3, 0.14, 0.04, '#ff2b2b');
+      if (sports) {
+        b.box(0, 0.95, rz + 0.25, W * 0.92, 0.05, 0.35, '#1e1e1e');
+        for (const sx of [-0.7, 0.7]) b.box(sx, 0.8, rz + 0.3, 0.06, 0.16, 0.06, '#1e1e1e');
+        b.box(0, 0.65, 0.9, 0.5, 0.02, 1.2, '#1e1e1e');
+      }
+      const ly = (jeep ? 0.75 : sports ? 0.48 : 0.64) + lift;
+      gl.box(-W / 2 + 0.28, ly, fz + 0.02, 0.32, 0.13, 0.04, '#fff7d6');
+      gl.box(W / 2 - 0.28, ly, fz + 0.02, 0.32, 0.13, 0.04, '#fff7d6');
+      gl.box(-W / 2 + 0.24, ly, rz - 0.02, 0.28, 0.13, 0.04, '#ff2b2b');
+      gl.box(W / 2 - 0.24, ly, rz - 0.02, 0.28, 0.13, 0.04, '#ff2b2b');
     }));
     const wr = jeep ? 0.45 : sports ? 0.34 : 0.32;
     const wx = W / 2 - 0.05, wz = L / 2 - 0.65;
     wheels.push(wheel(wr, 0.25, -wx, wr, wz), wheel(wr, 0.25, wx, wr, wz), wheel(wr, 0.25, -wx, wr, -wz), wheel(wr, 0.25, wx, wr, -wz));
-    const sy = 0.35 + lift;
+    const sy = (sports ? 0.42 : 0.5) + lift;
     seats = [[-W / 4, sy, 0.05], [W / 4, sy, 0.05], [-W / 4, sy, -0.9], [W / 4, sy, -0.9]];
     if (sports) seats = seats.slice(0, 2);
   } else if (type === 'boat') {

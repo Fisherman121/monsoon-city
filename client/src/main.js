@@ -36,6 +36,7 @@ import { Waterfall, FALLS } from './waterfall.js';
 import { SeaLife } from './sealife.js';
 import { Puddles } from './puddles.js';
 import { Business } from './business.js';
+import { LampLight } from './lamplight.js';
 import { setButton } from './icons.js';
 import { startTitleScene } from './titlescene.js';
 
@@ -262,6 +263,7 @@ class Game {
     this.sealife = new SeaLife(this);
     this.puddles = new Puddles(this);
     this.business = new Business(this);
+    this.lamplight = new LampLight(this);
     this.activities.rebuildPerson();
     this.ui.money(s.money);
     this.setupPhone();
@@ -770,6 +772,7 @@ class Game {
     this.waterfall.update(dt);
     this.sealife.update(dt, weather);
     this.puddles.update(dt, weather);
+    this.lamplight.update(dt, weather);
 
     // camera
     const f = this.focus;

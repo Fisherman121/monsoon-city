@@ -693,17 +693,29 @@ export function genChunk(cx, cz) {
         });
       }
     }
-    const n = r.int(8, 16);
-    for (let i = 0; i < n; i++) {
-      out.props.push({
-        t: 'stall',
-        x: r.range(left + depth + 6, right - depth - 6),
-        z: r.range(top + depth + 6, bottom - depth - 6),
-        rot: r.chance(0.5) ? 0 : Math.PI / 2,
-        c: r.pick(['#2f6fb5', '#e0503a', '#f0b429', '#2f9e6b', '#8e44ad']),
-      });
+    // rows of stalls with walking lanes between them, an open circle
+    // round the old banyan in the middle
+    const mx = (left + right) / 2, mz = (top + bottom) / 2;
+    const rowsVertical = r.chance(0.5);
+    const canopies = ['#2f6fb5', '#e0503a', '#f0b429', '#2f9e6b', '#8e44ad', '#e67e22', '#c0392b'];
+    for (let a = left + depth + 9; a < right - depth - 6; a += 11) {
+      for (let b = top + depth + 6; b < bottom - depth - 4; b += 4.2) {
+        const px = rowsVertical ? a : b - top + left;
+        const pz = rowsVertical ? b : a - left + top;
+        if (Math.hypot(px - mx, pz - mz) < 15) continue;
+        if (r.chance(0.22)) continue;
+        out.props.push({
+          t: 'stall',
+          x: px,
+          z: pz,
+          rot: rowsVertical ? Math.PI / 2 : 0,
+          c: r.pick(canopies),
+          goods: r.int(0, 4),
+        });
+      }
     }
-    addTree((left + right) / 2, (top + bottom) / 2, 'banyan', 1.3);
+    for (const [dx, dz] of [[-14, -14], [14, -14], [-14, 14], [14, 14]]) out.props.push({ t: 'lamp', x: mx + dx, z: mz + dz, rot: 0 });
+    addTree(mx, mz, 'banyan', 1.3);
   } else if (t === 'docks') {
     const dc = x0 + 64 - coastX(z0 + 64);
     for (let i = 0; i < 2; i++) {

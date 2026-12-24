@@ -216,7 +216,7 @@ class Game {
   findSpawn() {
     // start in the open market square, looking across it
     for (let r = 0; r < 40; r += 3) {
-      const x = SPAWN.x + r, z = SPAWN.z;
+      const x = SPAWN.x + r, z = SPAWN.z + 9;
       const hit = { x, y: groundHeight(x, z), z };
       if (support(x, z, hit.y + 0.5) - hit.y < 0.3) return { x, z, yaw: Math.PI };
     }

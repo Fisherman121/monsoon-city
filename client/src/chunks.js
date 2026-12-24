@@ -193,6 +193,32 @@ export class ChunkManager {
         g.fillRect(r() * S, r() * S, r.range(2, 8) * k, r.range(2, 8) * k);
       }
     }
+    if (info.type === 'market' || info.type === 'old') {
+      // worn stone paving in the squares and lanes
+      const t = 3 * k;
+      for (let y = 0; y < S; y += t)
+        for (let x = (Math.floor(y / t) % 2) * t * 0.5; x < S; x += t) {
+          const v = r();
+          if (v < 0.35) continue;
+          g.fillStyle = v < 0.7 ? 'rgba(255,240,215,0.07)' : 'rgba(60,45,30,0.08)';
+          g.fillRect(x + 0.5, y + 0.5, t - 1, t - 1);
+        }
+      g.strokeStyle = 'rgba(60,45,30,0.10)';
+      g.lineWidth = 1;
+      for (let y = 0; y < S; y += t) {
+        g.beginPath();
+        g.moveTo(0, y);
+        g.lineTo(S, y);
+        g.stroke();
+      }
+      // puddles that shine after rain
+      for (let i = 0; i < 6; i++) {
+        g.fillStyle = 'rgba(70,90,110,0.18)';
+        g.beginPath();
+        g.ellipse(r() * S, r() * S, r.range(2, 6) * k, r.range(1, 3) * k, r() * 3, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
     if (genChunk(cx, cz).field) {
       // football pitch markings
       g.strokeStyle = 'rgba(245,245,235,0.9)';
@@ -803,7 +829,16 @@ function propModel(B, p) {
     case 'stall': {
       const rot = p.rot;
       P.box(p.x, y, p.z, 3, 0.9, 1.6, '#8a5a34', { rot });
-      for (let i = 0; i < 3; i++) P.box(p.x + (i - 1) * 0.9 * Math.cos(rot), y + 0.9, p.z - (i - 1) * 0.9 * Math.sin(rot), 0.8, 0.3, 1.2, ['#e74c3c', '#f39c12', '#27ae60'][i], { rot });
+      // what's on sale: fruit, flowers, cloth, pots or vegetables
+      const GOODS = [
+        ['#e74c3c', '#f39c12', '#f1c40f'],
+        ['#ff8c1a', '#ffffff', '#e84393'],
+        ['#8e44ad', '#16a085', '#d35400'],
+        ['#a0522d', '#c1693c', '#8b4513'],
+        ['#27ae60', '#6ab04c', '#c0392b'],
+      ];
+      const gc = GOODS[(p.goods || 0) % GOODS.length];
+      for (let i = 0; i < 3; i++) P.box(p.x + (i - 1) * 0.9 * Math.cos(rot), y + 0.9, p.z - (i - 1) * 0.9 * Math.sin(rot), 0.8, (p.goods || 0) === 2 ? 0.5 : 0.3, 1.2, gc[i], { rot });
       for (const [dx, dz] of [[-1.4, -0.7], [1.4, -0.7], [-1.4, 0.7], [1.4, 0.7]]) {
         const cs = Math.cos(rot), sn = Math.sin(rot);
         P.box(p.x + dx * cs + dz * sn, y, p.z - dx * sn + dz * cs, 0.08, 2.4, 0.08, '#555');

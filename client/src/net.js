@@ -452,6 +452,19 @@ export class Net {
     body.append(el('p', { class: 'small' }, `${this.worldName}: ${this.count()} online. Walk up to a friend's scooter, auto or car and press Ride to hop on.`));
     const me = el('div', { class: 'card' }, el('div', { class: 'row' }, el('h3', {}, `${g.save.name} (you)`), el('span', { class: 'small' }, `Lv ${g.activities.level()}`)));
     body.append(me);
+    // invite friends: the phone's share sheet, or copy the link
+    const url = location.origin + location.pathname;
+    body.append(el('div', { class: 'card' }, el('div', { class: 'row' }, el('span', {}, 'Play with friends'), el('button', { class: 'btn', onclick: async () => {
+      try {
+        if (navigator.share) await navigator.share({ title: 'Monsoon City', text: 'Come ride around Monsoon City with me', url });
+        else {
+          await navigator.clipboard.writeText(url);
+          g.ui.toast('Link copied. Send it to a friend and they join the same city.', 'good');
+        }
+      } catch {
+        /* closed the share sheet */
+      }
+    } }, 'Invite'))));
     for (const p of this.players.values()) {
       const d = Math.round(Math.hypot(p.x - g.focus.x, p.z - g.focus.z));
       const card = el('div', { class: 'card' });

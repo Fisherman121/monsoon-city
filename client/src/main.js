@@ -157,6 +157,7 @@ class Game {
     this.chunks = new ChunkManager(this.scene, q);
     this.env = new Environment(this.scene, q);
     this.cam = new FollowCam(this.camera);
+    this.resize();
     this.ui = new UI(this);
     // tap the small map to open the big one
     const openFromMini = (x, y) => {
@@ -258,6 +259,8 @@ class Game {
 
   resize() {
     this.camera.aspect = window.innerWidth / window.innerHeight;
+    // upright phones see more around them with a wider vertical view
+    if (this.cam) this.cam.baseFov = this.camera.aspect < 1 ? 62 + Math.min(22, (1 - this.camera.aspect) * 40) : 62;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(window.innerWidth, window.innerHeight);
   }

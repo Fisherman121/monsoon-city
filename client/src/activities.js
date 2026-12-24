@@ -249,7 +249,9 @@ export class Activities {
       return { label: `${name}: browse`, use: () => this.browse(name, b) };
     }
     if (b.style === 'apartment' || b.style === 'old' || b.style === 'bungalow' || b.style === 'hut') {
-      return { label: 'Knock on the door', use: () => this.knock(b) };
+      const h = g.save.home;
+      if (h && Math.abs(h.x - b.x) < 0.5 && Math.abs(h.z - b.z) < 0.5) return { label: 'Your home', use: () => this.homeMenu(b) };
+      return { label: h ? 'Knock on the door' : 'Knock, or ask about a room', use: () => (h ? this.knock(b) : this.homeMenu(b)) };
     }
     return null;
   }
@@ -374,6 +376,77 @@ export class Activities {
       this.buffT = Math.max(this.buffT, 30);
       g.sound.play('pickup');
     }
+  }
+
+  // renting a room: your own front door, where you start and can come back to
+  homeMenu(b) {
+    const g = this.game;
+    const s = g.save;
+    const mine = s.home && Math.abs(s.home.x - b.x) < 0.5 && Math.abs(s.home.z - b.z) < 0.5;
+    g.ui.togglePhone(true);
+    g.ui.showTab('jobs');
+    const body = document.getElementById('phone-body');
+    body.innerHTML = '';
+    const close = () => g.ui.togglePhone(false);
+    if (mine) {
+      body.append(el('div', { class: 'card' }, el('h3', {}, 'Home'), el('p', {}, 'Your room. You start here when you come back to the city, and the phone can bring you home from anywhere.')));
+      body.append(el('div', { class: 'card' }, el('div', { class: 'row' }, el('span', {}, 'Have some chai and rest a bit (a short speed boost)'), el('button', { class: 'btn', onclick: () => {
+        close();
+        this.buffT = Math.max(this.buffT || 0, 60);
+        g.ui.toast('Fresh chai. You feel quick on your feet.', 'good');
+        g.sound.play('pickup');
+      } }, 'Rest'))));
+      body.append(el('div', { class: 'card' }, el('div', { class: 'row' }, el('span', {}, 'Change your look'), el('button', { class: 'btn alt', onclick: () => {
+        close();
+        this.wardrobe('Home');
+      } }, 'Wardrobe'))));
+      return;
+    }
+    body.append(el('div', { class: 'card' }, el('div', { class: 'row' }, el('span', {}, 'Knock and see who answers'), el('button', { class: 'btn alt', onclick: () => {
+      close();
+      this.knock(b);
+    } }, 'Knock'))));
+    const price = b.style === 'bungalow' ? 12000 : b.style === 'hut' ? 3000 : 6000;
+    body.append(el('div', { class: 'card' }, el('h3', {}, 'Room for rent'), el('p', {}, `The landlord shows you a room here for ₹${price.toLocaleString('en-IN')}, paid once. You start at this door when you come back, and the phone takes you home for free.${s.home ? ' It replaces your current home.' : ''}`),
+      el('button', { class: 'btn', onclick: () => {
+        if (s.money < price) return g.ui.toast('Not enough money yet. Jobs and rounds pay well.', 'warn');
+        g.addMoney(-price, 'rent');
+        s.home = { x: b.x, z: b.z, w: b.w, d: b.d, top: b.top };
+        saveGame(s, true);
+        close();
+        this.homeMarker();
+        g.ui.toast('This is your home now. Welcome!', 'good', 5000);
+        g.sound.play('win');
+      } }, `Take it for ₹${price.toLocaleString('en-IN')}`)));
+  }
+
+  // where you step out of your front door
+  homeDoor() {
+    const h = this.game.save.home;
+    if (!h) return null;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const x = h.x + dx * (h.w / 2 + 1.4), z = h.z + dz * (h.d / 2 + 1.4);
+      const y = groundHeight(x, z);
+      if (support(x, z, y + 1) - y < 0.4 && terrainHeight(x, z) > 0.2) return { x, z, y, yaw: Math.atan2(dx, dz) };
+    }
+    return { x: h.x + h.w / 2 + 1.4, z: h.z, y: groundHeight(h.x + h.w / 2 + 1.4, h.z), yaw: Math.PI / 2 };
+  }
+
+  goHome() {
+    const g = this.game;
+    const d = this.homeDoor();
+    if (!d) return;
+    if (g.driving) g.exitVehicle(true);
+    if (g.riding) g.riding.leave();
+    this.teleport(d.x, d.z, d.y + 0.05);
+    g.ui.toast('Home sweet home.', 'good');
+  }
+
+  homeMarker() {
+    const g = this.game;
+    g.ui.markers = g.ui.markers.filter((m) => m.kind !== 'home');
+    const h = g.save.home;
+    if (h) g.ui.markers.push({ x: h.x, z: h.z, color: '#2ec4b6', kind: 'home', label: 'Home' });
   }
 
   busMenu() {

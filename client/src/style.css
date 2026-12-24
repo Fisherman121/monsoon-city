@@ -65,6 +65,11 @@ button.play:active { transform: translateY(2px); box-shadow: 0 0 0 #b8860b, 0 0 
 .sheet-card { width: min(640px, 100%); max-height: 100%; overflow-y: auto; background: var(--coal); border: 2px solid var(--edge); box-shadow: 6px 6px 0 var(--edge); border-radius: 6px; padding: 0 18px 14px; touch-action: pan-y; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 0 8px; font-family: var(--display); font-size: 18px; color: var(--yellow); }
 .sheet-card .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.foot-links { display: flex; gap: 12px; margin-left: auto; }
+.entry-foot { flex-wrap: wrap; row-gap: 4px; }
+.newlist { margin-top: 4px !important; }
+.newlist li { font-size: 14px !important; }
+.newlist b { color: var(--yellow); font-weight: 800; }
 .sheet-card h4 { margin: 4px 0 6px; font-size: 13px; color: var(--ink); }
 .sheet-card ul { list-style: none; padding: 0; margin: 0; font-size: 13px; color: #d9d6cc; }
 .sheet-card li { margin: 0 0 7px; line-height: 1.4; }

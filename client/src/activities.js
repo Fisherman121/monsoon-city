@@ -87,6 +87,7 @@ export class Activities {
   ringBell(pr) {
     const g = this.game;
     g.sound.play('temple');
+    this.bump('bell');
     const now = performance.now();
     if ((this.blessUntil || 0) > now) {
       g.ui.toast('The bell rings out over the market.', '', 2200);
@@ -518,6 +519,7 @@ export class Activities {
     const g = this.game;
     if (g.save.money < 50) return g.ui.toast('Not enough money.', 'warn');
     g.addMoney(-50);
+    this.bump('wheel');
     const L = LANDMARKS.wheel;
     g.person.visible = false;
     g.shadow.visible = false;

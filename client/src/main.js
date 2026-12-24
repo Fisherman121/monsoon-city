@@ -810,6 +810,7 @@ class Game {
     if (this.photoReq) {
       this.photoReq = false;
       capturePhoto(this);
+      this.activities.bump('photo');
     }
   }
 

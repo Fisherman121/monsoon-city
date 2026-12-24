@@ -1,9 +1,10 @@
-// City stories: four neighbours, each with a short chain of errands that
+// City stories: six neighbours, each with a short chain of errands that
 // walks a new player round the island and through the things there are to
 // do. Steps either send you somewhere, or wait for an activity counter
 // (the same ids the daily challenges use), or bring you back to talk.
 import * as THREE from 'three';
-import { LANDMARKS, ISLAND, SPAWN, groundHeight, roadAt, buildingsNear, terrainHeight } from '../../shared/world.js';
+import { LANDMARKS, ISLAND, SPAWN, FIELD, groundHeight, roadAt, buildingsNear, terrainHeight } from '../../shared/world.js';
+import { FALLS } from './waterfall.js';
 import { makePerson, animatePerson } from './models.js';
 import { saveGame } from './save.js';
 
@@ -65,12 +66,40 @@ export const STORIES = [
     ],
     end: 'Good work. If anyone asks, you are my informer. Here, chai money.',
   },
+  {
+    id: 'salim', name: 'Salim Chacha', title: 'Sunday league', where: 'the edge of Lal Maidan',
+    look: { shirt: '#2e7d32', pants: '#eeeeee', hair: '#9e9e9e', skin: '#8d5a3b' },
+    spot: () => ({ x: FIELD.x - FIELD.half - 8, z: FIELD.z + 6 }),
+    reward: { money: 1500, xp: 500 },
+    steps: [
+      { say: 'Forty years I coached on this maidan. Let me see your feet. Kick the ball into a goal here on Lal Maidan.', ...act('goal', 1, 'Score a goal on Lal Maidan') },
+      { say: 'Hmm, okay. Now your eye. Find a gully cricket game and score 12 runs with the bat.', ...act('cricket', 12, 'Score 12 runs at gully cricket') },
+      { say: 'Every good team has a mascot. Make friends with one of the street dogs.', ...act('dog', 1, 'Make friends with a street dog') },
+      { say: 'Come back to the maidan and tell me about the match.', ...back('Go back to Salim Chacha') },
+    ],
+    end: 'You play like I did at your age. Almost. Here, for new shoes.',
+  },
+  {
+    id: 'tara', name: 'Tara', title: 'The postcard book', where: 'under the Kinara Big Wheel',
+    look: { shirt: '#ffb300', pants: '#3949ab', hair: '#3e2723', skin: '#b07a50' },
+    spot: () => ({ x: LANDMARKS.wheel.x - 14, z: LANDMARKS.wheel.z + 10 }),
+    reward: { money: 1800, xp: 600 },
+    steps: [
+      { say: 'I\'m making a book of postcards of this city. Help me? First, ride the Big Wheel and look at it all from the top.', ...act('wheel', 1, 'Ride the Kinara Big Wheel') },
+      { say: 'They say there is a waterfall in the eastern hills that pours into the sea. Find it for me.', ...go('falls', 40, 'Find Dhundh Falls in the hills') },
+      { say: 'Beautiful. Now snap a postcard with the Camera app on your phone, anywhere you like.', ...act('photo', 1, 'Take a photo with the phone camera') },
+      { say: 'And one last thing: ring the bell at a market shrine. For luck with the printer.', ...act('bell', 1, 'Ring the bell at a market shrine') },
+      { say: 'Come back to the wheel and show me.', ...back('Go back to Tara at the Big Wheel') },
+    ],
+    end: 'These are perfect. Your name goes on the first page. And this is for the film rolls.',
+  },
 ];
 
 function placeOf(id) {
   if (id === 'clock') return LANDMARKS.clockTower;
   if (id === 'island') return ISLAND;
   if (id === 'mast') return LANDMARKS.radioTower;
+  if (id === 'falls') return FALLS;
   return null;
 }
 

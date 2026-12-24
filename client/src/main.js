@@ -26,6 +26,7 @@ import { Effects } from './effects.js';
 import { CityLife } from './life.js';
 import { Stories } from './stories.js';
 import { capturePhoto } from './photo.js';
+import { Fireworks } from './fireworks.js';
 import { setButton } from './icons.js';
 import { startTitleScene } from './titlescene.js';
 
@@ -226,6 +227,7 @@ class Game {
     this.stories = new Stories(this);
     this.football = new Football(this);
     this.effects = new Effects(this);
+    this.fireworks = new Fireworks(this);
     this.activities.rebuildPerson();
     this.ui.money(s.money);
     this.setupPhone();
@@ -631,6 +633,7 @@ class Game {
     this.activities.update(dt, t, weather);
     this.football.update(dt);
     this.effects.update(dt);
+    this.fireworks.update(dt, weather);
 
     // camera
     const f = this.focus;

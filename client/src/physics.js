@@ -366,7 +366,7 @@ export class Vehicle {
     if (boosting) {
       maxSpeed *= 1.3;
       accel *= 1.6;
-      this.boost = Math.max(0, this.boost - dt * 0.28);
+      this.boost = Math.max(0, this.boost - dt * (this.turboDrain || 0.28));
     } else this.boost = Math.min(1, this.boost + dt * 0.08);
     this.boosting = boosting;
 

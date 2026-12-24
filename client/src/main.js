@@ -336,6 +336,13 @@ class Game {
   spawnVehicle(type, x, z, yaw, opts = {}) {
     const paint = opts.paint || this.save.paint[type] || PAINTS[Math.floor(hash01(Math.floor(x), Math.floor(z)) * PAINTS.length)];
     const v = new Vehicle(type, x, z, yaw);
+    // your own vehicles carry the mechanic's upgrades
+    const tune = (opts.kind === 'owned' && this.save.tune && this.save.tune[type]) || null;
+    if (tune) {
+      const b = VEHICLES[type];
+      v.spec = { ...b, max: b.max * (1 + 0.06 * (tune.eng || 0)), accel: b.accel * (1 + 0.1 * (tune.eng || 0)), grip: b.grip * (1 + 0.08 * (tune.grip || 0)), turn: b.turn * (1 + 0.03 * (tune.grip || 0)) };
+      v.turboDrain = 0.28 * (1 - 0.15 * (tune.turbo || 0));
+    }
     const ground = support(x, z, groundHeight(x, z) + 1);
     v.pos.y = VEHICLES[type].boat ? Math.max(ground, this.env.state.water - 0.15) : ground;
     // parked vehicles are drawn cheaply (wheels baked in) until someone gets in
@@ -946,6 +953,28 @@ class Game {
           paints.append(b);
         }
         card.append(paints);
+        // the mechanic's upgrades
+        {
+          s.tune = s.tune || {};
+          const t = (s.tune[type] = s.tune[type] || { eng: 0, grip: 0, turbo: 0 });
+          const base = Math.max(800, Math.round(spec.price * 0.12 / 100) * 100);
+          for (const [key, label] of [['eng', 'Engine'], ['grip', 'Tyres'], ['turbo', 'Turbo']]) {
+            const lvl = t[key] || 0;
+            const cost = base * (lvl + 1);
+            const dots = '●'.repeat(lvl) + '○'.repeat(3 - lvl);
+            card.append(el('div', { class: 'row', style: 'margin-top:6px' }, el('span', {}, `${label} ${dots}`), lvl >= 3
+              ? el('span', { class: 'small' }, 'Maxed')
+              : el('button', { class: 'btn alt', disabled: s.money < cost, onclick: () => {
+                if (s.money < cost) return;
+                this.addMoney(-cost);
+                t[key] = lvl + 1;
+                saveGame(s, true);
+                this.sound.play('cash');
+                this.ui.toast(`${spec.name}: ${label.toLowerCase()} upgraded. Call it again to drive the new setup.`, 'good');
+                this.ui.refreshPhone();
+              } }, `Upgrade ₹${cost.toLocaleString('en-IN')}`)));
+          }
+        }
       }
       body.append(card);
     }

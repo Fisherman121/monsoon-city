@@ -130,6 +130,7 @@ export class Net {
       case 'snap':
         this.online = m.n;
         for (const s of m.s) this.applySnap(s, m.time);
+        if (m.b && g.football) g.football.onServer(m.b, m.sc);
         break;
       case 'chat': {
         const p = this.players.get(m.id);

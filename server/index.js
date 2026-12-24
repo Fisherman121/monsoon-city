@@ -10,7 +10,8 @@ import {
 } from '../shared/protocol.js';
 import { weatherAt } from '../shared/weather.js';
 import { RACES, RELIEF_CAMP, FLOOD_SPOTS } from '../shared/places.js';
-import { nearestRoadPoint, terrainHeight, HALF } from '../shared/world.js';
+import { nearestRoadPoint, terrainHeight, HALF, FIELD } from '../shared/world.js';
+import { newBall, stepBall, kickBall } from '../shared/ball.js';
 import { Store } from './store.js';
 
 const PORT = Number(process.env.PORT || 8080);
@@ -65,6 +66,9 @@ function makeWorld() {
     name: worlds.length === 0 ? 'Monsoon City' : `Monsoon City ${worlds.length + 1}`,
     players: new Map(),
     round: { id: 0, phase: 'idle', next: Date.now() + 40_000 },
+    ball: newBall(),
+    score: [0, 0],
+    ballFreeze: 0,
   };
   worlds.push(w);
   return w;
@@ -255,6 +259,16 @@ function handle(p, m) {
     case 'lvl':
       p.lvl = Math.max(1, Math.min(100, Number(m.lvl) || 1));
       break;
+    case 'kick': {
+      if (!w) return;
+      const b = w.ball;
+      if (Date.now() < w.ballFreeze) return;
+      if (Math.hypot(p.x - b.x, p.z - b.z) > 9) return;
+      kickBall(b, Number(m.vx) || 0, Number(m.vy) || 0, Number(m.vz) || 0);
+      w.lastKick = p.id;
+      w.ballDirty = true;
+      break;
+    }
     case 'rtag':
     case 'rclaim':
     case 'rcp':
@@ -493,11 +507,47 @@ function roundTick(w, dt) {
   }
 }
 
+// ------------------------------------------------------------------ football
+function ballTick(w, dt) {
+  const now = Date.now();
+  if (now < w.ballFreeze) return;
+  if (w.ballFreeze && now >= w.ballFreeze) {
+    w.ballFreeze = 0;
+    w.ball = newBall();
+    w.ballDirty = true;
+  }
+  for (let i = 0; i < 4; i++) {
+    const r = stepBall(w.ball, dt / 4);
+    if (r === 'out') {
+      w.ball = newBall();
+      w.ballDirty = true;
+      break;
+    }
+    if (r === 'left' || r === 'right') {
+      // a goal in the left net counts for the right-hand team and the other way round
+      const team = r === 'left' ? 1 : 0;
+      w.score[team]++;
+      const scorer = w.players.get(w.lastKick);
+      broadcast(w, { t: 'goal', team, score: w.score, by: scorer ? scorer.name : '' });
+      if (scorer) {
+        addBoardXp(scorer, 60);
+        send(scorer, { t: 'rxp', xp: 60, money: 300, why: 'Goal!' });
+      }
+      w.ballFreeze = now + 2500;
+      w.ballDirty = true;
+      break;
+    }
+  }
+}
+
 // ------------------------------------------------------------------ tick
 setInterval(() => {
   const now = Date.now();
   for (const w of worlds) {
     roundTick(w, TICK_MS / 1000);
+    ballTick(w, TICK_MS / 1000);
+    const b = w.ball;
+    const ballArr = [Math.round(b.x * 100), Math.round(b.y * 100), Math.round(b.z * 100), Math.round(b.vx * 100), Math.round(b.vy * 100), Math.round(b.vz * 100)];
     if (!w.players.size) continue;
     const r = w.round;
     const live = r.phase === 'live';
@@ -521,7 +571,8 @@ setInterval(() => {
         }
         s.push([q.id, Math.round(q.x * 10), Math.round(q.y * 10), Math.round(q.z * 10), Math.round(q.yaw * 100), q.veh, Math.round(q.sp * 10), q.an, q.on, q.seat, flags]);
       }
-      send(p, { t: 'snap', time: now, n: w.players.size, s });
+      const nearField = Math.abs(p.x - FIELD.x) < 900 && Math.abs(p.z - FIELD.z) < 900;
+      send(p, nearField ? { t: 'snap', time: now, n: w.players.size, s, b: ballArr, sc: w.score } : { t: 'snap', time: now, n: w.players.size, s });
     }
   }
   // remove empty extra worlds

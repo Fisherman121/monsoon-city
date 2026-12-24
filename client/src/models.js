@@ -85,7 +85,7 @@ export function makePerson(opts = {}) {
     umbrella.visible = false;
     body.add(umbrella);
   }
-  g.userData = { body, armL, armR, legL, legR, head, umbrella, phase: Math.random() * 6, skin };
+  g.userData = { body, armL, armR, legL, legR, head, umbrella, phase: Math.random() * 6, skin, hair: opts.hair };
   return g;
 }
 

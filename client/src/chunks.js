@@ -7,7 +7,7 @@ import { Builder } from './geom.js';
 import {
   CHUNK, NCH, HALF, chunkMin, chunkInfo, genChunk, terrainHeight, lineHasRoad, lineWidth, lineCoord,
   coastX, creekZ, creekWidth, deckHeight, isRailLine, COAST_ROAD_OFFSET, COAST_ROAD_W, STATIONS, chunkOf, rng,
-  RAIL, LANDMARKS,
+  RAIL, LANDMARKS, FIELD,
 } from '../../shared/world.js';
 import { makeFacade, makeGlass, makeSigns, signUV, stationSignIndex } from './textures.js';
 
@@ -178,7 +178,23 @@ export class ChunkManager {
         g.fillRect(r() * S, r() * S, r.range(2, 8) * k, r.range(2, 8) * k);
       }
     }
-    if (info.type === 'park') {
+    if (genChunk(cx, cz).field) {
+      // football pitch markings
+      g.strokeStyle = 'rgba(245,245,235,0.9)';
+      g.lineWidth = Math.max(1, 0.35 * k);
+      const fx = X(FIELD.x), fz = Z(FIELD.z);
+      g.fillStyle = 'rgba(80,140,50,0.35)';
+      for (let i = -4; i < 4; i += 2) g.fillRect(fx + i * 10 * k, fz - 27 * k, 10 * k, 54 * k);
+      g.strokeRect(fx - FIELD.half * k, fz - 27 * k, FIELD.half * 2 * k, 54 * k);
+      g.beginPath();
+      g.moveTo(fx, fz - 27 * k);
+      g.lineTo(fx, fz + 27 * k);
+      g.stroke();
+      g.beginPath();
+      g.arc(fx, fz, 8 * k, 0, Math.PI * 2);
+      g.stroke();
+      for (const sgn of [-1, 1]) g.strokeRect(fx + (sgn < 0 ? -FIELD.half : FIELD.half - 12) * k, fz - 14 * k, 12 * k, 28 * k);
+    } else if (info.type === 'park') {
       // a cricket pitch and footpaths
       const mx = S / 2, mz = S / 2;
       g.fillStyle = '#c8b27a';
@@ -791,6 +807,20 @@ function propModel(B, p) {
       }
       P.cyl(p.x, y + 4.3, p.z, 6.6, 2.6, '#2e7d6b', 8, 0.4);
       break;
+    case 'goal': {
+      const dir = p.rot === 0 ? -1 : 1; // net goes outward
+      const W = FIELD.goalW, Hh = FIELD.goalH;
+      for (const sz of [-W / 2, W / 2]) {
+        P.box(p.x, y, p.z + sz, 0.2, Hh, 0.2, '#f5f5f5');
+        P.box(p.x + dir * 2.2, y, p.z + sz, 0.12, Hh * 0.6, 0.12, '#dddddd');
+        P.plank([p.x, y + Hh, p.z + sz], [p.x + dir * 2.2, y + Hh * 0.6, p.z + sz], 0.08, '#dddddd', [0, 0, 1]);
+      }
+      P.box(p.x, y + Hh - 0.1, p.z, 0.2, 0.2, W + 0.2, '#f5f5f5');
+      // net: thin translucent-looking panels
+      P.quad([p.x + dir * 2.2, y, p.z - W / 2], [p.x + dir * 2.2, y, p.z + W / 2], [p.x + dir * 2.2, y + Hh * 0.6, p.z + W / 2], [p.x + dir * 2.2, y + Hh * 0.6, p.z - W / 2], '#e8e8e8');
+      P.quad([p.x + dir * 2.2, y, p.z + W / 2], [p.x + dir * 2.2, y, p.z - W / 2], [p.x + dir * 2.2, y + Hh * 0.6, p.z - W / 2], [p.x + dir * 2.2, y + Hh * 0.6, p.z + W / 2], '#e8e8e8');
+      break;
+    }
     case 'radio': {
       const H = 80;
       for (let i = 0; i < 8; i++) {

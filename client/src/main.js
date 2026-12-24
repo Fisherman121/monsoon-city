@@ -655,6 +655,16 @@ class Game {
       if (this.emoteT > 0 && this.emoteKind !== 'wave' && (w.speed > 0.6 || w.mode !== 'walk' || this.input.jumpHeld)) this.emoteT = 0;
       animatePerson(this.person, this.emoteT > 0 ? this.emoteKind : w.pose, w.speed, dt);
       if (this.emoteT > 0) this.emoteT -= dt;
+      // footsteps, splashier on wet ground
+      if (w.onGround && w.mode === 'walk' && w.speed > 0.8) {
+        this.stepAcc = (this.stepAcc || 0) + w.speed * dt;
+        const stride = w.speed > 4 ? 1.35 : 0.8;
+        if (this.stepAcc > stride) {
+          this.stepAcc = 0;
+          const wet = weather.rain > 0.3 || this.puddles.level > 0.3;
+          this.sound.step(w.speed > 4, wet);
+        }
+      } else this.stepAcc = 0;
       // a cricket bat in hand while batting
       const u0 = this.person.userData;
       if (this.life.batting && !this.batMesh) {

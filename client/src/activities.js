@@ -634,7 +634,16 @@ export class Activities {
     if (j.stage === 'find') {
       const d = Math.hypot(v.pos.x - j.at.x, v.pos.z - j.at.z);
       if (d < 7 && Math.abs(v.speed) < 2.5) {
-        g.scene.remove(j.npc);
+        // the passenger climbs in and sits in the back
+        const u = g.driving.mesh.userData;
+        const st = u.seats[Math.min(1, u.seats.length - 1)];
+        if (j.npc && u.root && u.seats.length > 1) {
+          g.scene.remove(j.npc);
+          u.root.add(j.npc);
+          j.npc.position.set(st[0], st[1] - 0.85, st[2]);
+          j.npc.rotation.set(0, 0, 0);
+          j.rider = j.npc;
+        } else if (j.npc) g.scene.remove(j.npc);
         j.npc = null;
         // destination: a junction 500-1500 m away
         for (let tries = 0; tries < 40; tries++) {
@@ -656,8 +665,12 @@ export class Activities {
       }
     } else if (j.stage === 'ride') {
       j.time -= dt;
+      if (j.rider) animatePerson(j.rider, 'sit', 0, dt);
+      // the meter runs with the distance covered
+      j.meter = (j.meter || 0) + Math.abs(v.speed) * dt * 0.22;
       const d = Math.hypot(v.pos.x - j.dest.x, v.pos.z - j.dest.z);
       if (d < 12 && Math.abs(v.speed) < 3) {
+        this.dropRider(j);
         const pay = Math.round(60 + j.dist * 0.22 + Math.max(0, j.time) * 2);
         g.addMoney(pay, 'fare');
         this.xp(40 + Math.round(j.dist / 50), 'Fare');
@@ -669,11 +682,40 @@ export class Activities {
         this.spawnFare();
       }
       if (j.time < -30) {
+        this.dropRider(j);
         g.ui.toast('Your passenger gave up and walked off.', 'warn');
         j.dest = null;
         this.spawnFare();
       }
     }
+  }
+
+  // the passenger gets out beside the vehicle, waves and walks off
+  dropRider(j) {
+    const g = this.game;
+    const m = j.rider;
+    if (!m) return;
+    j.rider = null;
+    j.meter = 0;
+    if (m.parent) m.parent.remove(m);
+    const v = g.driving ? g.driving.veh : null;
+    if (!v) return;
+    const side = Math.cos(v.yaw) * 2.2, sidez = -Math.sin(v.yaw) * 2.2;
+    m.position.set(v.pos.x + side, groundHeight(v.pos.x + side, v.pos.z + sidez), v.pos.z + sidez);
+    m.rotation.y = v.yaw + Math.PI / 2;
+    g.scene.add(m);
+    let t = 0;
+    const tick = () => {
+      t += 1 / 30;
+      animatePerson(m, t < 1.6 ? 'wave' : 'walk', 1.2, 1 / 30);
+      if (t > 1.6) {
+        m.position.x += Math.sin(m.rotation.y) * 0.04;
+        m.position.z += Math.cos(m.rotation.y) * 0.04;
+      }
+      if (t < 5) setTimeout(tick, 33);
+      else g.scene.remove(m);
+    };
+    tick();
   }
 
   startCourse(kind, course) {
@@ -738,6 +780,7 @@ export class Activities {
   endJob() {
     const j = this.job;
     if (j && j.npc) this.game.scene.remove(j.npc);
+    if (j && j.rider && j.rider.parent) j.rider.parent.remove(j.rider);
     this.job = null;
     this.clearAllBeacons('job');
     this.game.ui.markers = this.game.ui.markers.filter((m) => !m.kind || !m.kind.startsWith('job'));
@@ -1177,7 +1220,7 @@ export class Activities {
         if (this.job) g.ui.objective({ title: j.stage === 'pick' ? 'Delivery: pick up' : 'Delivery: drop off', text: j.stage === 'pick' ? `Collect ${j.item} from ${j.name}` : `Bring ${j.item} to the marked door`, time: j.time });
       } else if (j.type === 'fare') {
         this.updateFare(dt);
-        if (this.job) g.ui.objective({ title: 'Fares', text: this.job.stage === 'find' ? 'Pick up the waving passenger (stop next to them)' : 'Drive to the marker and stop', time: this.job.stage === 'ride' ? this.job.time : null, extra: `${this.job.count} dropped off` });
+        if (this.job) g.ui.objective({ title: this.job.stage === 'ride' ? `Fares · meter ₹${Math.round(60 + (this.job.meter || 0))}` : 'Fares', text: this.job.stage === 'find' ? 'Pick up the waving passenger (stop next to them)' : 'Drive to the marker and stop', time: this.job.stage === 'ride' ? this.job.time : null, extra: `${this.job.count} dropped off` });
       } else if (j.type === 'race' || j.type === 'roof') {
         this.updateCourse(dt);
         if (this.job) g.ui.objective({ title: j.course.name, text: j.started ? `Checkpoint ${j.i} of ${j.course.cps.length - 1}` : 'Go to the start marker', time: j.started ? j.t : null });

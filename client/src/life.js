@@ -184,7 +184,7 @@ export class CityLife {
       skin: SKIN_TONES[Math.floor(r() * SKIN_TONES.length)],
       hair: HAIR[Math.floor(r() * HAIR.length)],
       umbrella: ['#1b1b1b', '#c0392b', '#2471a3', '#8e44ad'][Math.floor(r() * 4)],
-      still: true,
+      still: !['bowler', 'fielder'].includes(role),
     });
     const y = groundHeight(x, z);
     mesh.position.set(x, y, z);
@@ -241,6 +241,36 @@ export class CityLife {
         if (s) group(s.x, s.z, 2 + Math.floor(r() * 2));
       }
     }
+    // gully cricket on open ground
+    if ((t === 'park' || t === 'res' || t === 'village') && !c.field && r() < (t === 'park' ? 0.7 : 0.3) && !this.cricket) {
+      const s = this.freeSpot(r, x0, z0, 6);
+      if (s) {
+        const yaw = r() < 0.5 ? 0 : Math.PI / 2;
+        const fx = Math.sin(yaw), fz = Math.cos(yaw);
+        const L = 9; // pitch length, a little short like a street game
+        const bat = mk(s.x + fx * L / 2, s.z + fz * L / 2, yaw + Math.PI, 'batter');
+        const bowl = mk(s.x - fx * L / 2, s.z - fz * L / 2, yaw, 'bowler');
+        const fielders = [];
+        for (let i = 0; i < 3; i++) {
+          const a = r() * Math.PI * 2;
+          const f = mk(s.x + Math.cos(a) * 12, s.z + Math.sin(a) * 12, 0, 'fielder');
+          if (f) fielders.push(f);
+        }
+        if (bat && bowl) {
+          const ball = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 4), new THREE.MeshLambertMaterial({ color: '#c0392b' }));
+          this.game.scene.add(ball);
+          // stumps
+          const st = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.7, 0.06), new THREE.MeshLambertMaterial({ color: '#e8d9b0' }));
+          st.position.set(s.x + fx * (L / 2 + 0.7), groundHeight(s.x, s.z) + 0.35, s.z + fz * (L / 2 + 0.7));
+          st.rotation.y = yaw;
+          this.game.scene.add(st);
+          area.extra = [ball, st];
+          this.cricket = { bat, bowl, fielders, ball, s, yaw, L, phase: 'runup', t: 2, bx: 0, bz: 0, by: 0, vx: 0, vy: 0, vz: 0, chaser: null, area };
+          for (const f of fielders) f.baseYaw = Math.atan2(s.x - f.x, s.z - f.z);
+          for (const f of fielders) f.home = { x: f.x, z: f.z };
+        }
+      }
+    }
     // animals
     const animalCap = this.animals.length < 7;
     if (animalCap && ['old', 'market', 'village', 'res'].includes(t) && r() < 0.5) {
@@ -268,6 +298,8 @@ export class CityLife {
   }
 
   release(area) {
+    if (this.cricket && this.cricket.area === area) this.cricket = null;
+    for (const m of area.extra || []) this.game.scene.remove(m);
     for (const p of area.people) {
       this.game.scene.remove(p.mesh);
       const i = this.people.indexOf(p);
@@ -372,7 +404,9 @@ export class CityLife {
           if (p.hiddenT > 0) continue;
         }
       }
-      let pose = 'idle';
+      if (p.role === 'bowler' && this.cricket && this.cricket.bowl === p) continue; // the cricket code poses the bowler
+      let pose = p.runT > 0 ? 'run' : 'idle';
+      if (p.runT > 0) p.runT -= dt;
       const speaking = p.group ? p.group.members[p.group.speaker] === p : p.role === 'customer' ? Math.sin(t / 900 + p.x) > 0.3 : false;
       if (p.talkT > 0) {
         p.talkT -= dt;
@@ -393,6 +427,114 @@ export class CityLife {
     }
 
     this.updateAnimals(dt, t, me);
+    this.updateCricket(dt, me);
+  }
+
+  // a little game of cricket: run-up, bowl, hit, someone fetches it
+  updateCricket(dt, me) {
+    const c = this.cricket;
+    if (!c) return;
+    const { bat, bowl, s, yaw, L } = c;
+    if (Math.hypot(s.x - me.x, s.z - me.z) > 90) return;
+    const fx = Math.sin(yaw), fz = Math.cos(yaw);
+    const gy = groundHeight(s.x, s.z);
+    c.t -= dt;
+    const pose = (p, ps) => animatePerson(p.mesh, ps, 0, dt);
+    if (c.phase === 'runup') {
+      // bowler trots in from behind the far end
+      const k = Math.max(0, c.t / 2);
+      bowl.x = s.x - fx * (L / 2 + k * 5);
+      bowl.z = s.z - fz * (L / 2 + k * 5);
+      bowl.mesh.position.set(bowl.x, gy, bowl.z);
+      bowl.mesh.rotation.y = yaw;
+      pose(bowl, 'run');
+      c.ball.position.set(bowl.x + fx * 0.3, gy + 1.6, bowl.z + fz * 0.3);
+      if (c.t <= 0) {
+        c.phase = 'ball';
+        c.t = 0.7;
+        c.bx = bowl.x;
+        c.bz = bowl.z;
+        c.by = gy + 2;
+      }
+    } else if (c.phase === 'ball') {
+      const k = 1 - c.t / 0.7;
+      c.ball.position.set(s.x - fx * L / 2 + fx * L * k, gy + 2 - k * 1.4 + Math.sin(k * Math.PI) * 0.3, s.z - fz * L / 2 + fz * L * k);
+      pose(bowl, 'idle');
+      if (c.t <= 0) {
+        // swing!
+        bat.talkT = 0.4;
+        c.phase = 'hit';
+        const a = yaw + Math.PI + (Math.random() - 0.5) * 2.4;
+        const sp = 9 + Math.random() * 10;
+        c.vx = Math.sin(a) * sp;
+        c.vz = Math.cos(a) * sp;
+        c.vy = 3 + Math.random() * 7;
+        c.bx = c.ball.position.x;
+        c.by = c.ball.position.y;
+        c.bz = c.ball.position.z;
+        this.game.sound && this.game.sound.ok && this.game.sound.tone(900, 0.05, 'square', 0.05);
+        // nearest fielder goes after it
+        let best = null, bd = Infinity;
+        for (const f of c.fielders) {
+          const d = Math.hypot(f.x - (c.bx + c.vx), f.z - (c.bz + c.vz));
+          if (d < bd) {
+            bd = d;
+            best = f;
+          }
+        }
+        c.chaser = best;
+        c.t = 7;
+      }
+    } else if (c.phase === 'hit') {
+      // ball flies and rolls
+      c.vy -= 18 * dt;
+      c.bx += c.vx * dt;
+      c.bz += c.vz * dt;
+      c.by += c.vy * dt;
+      const g = groundHeight(c.bx, c.bz) + 0.12;
+      if (c.by < g) {
+        c.by = g;
+        c.vy = Math.abs(c.vy) * 0.35;
+        c.vx *= 0.8;
+        c.vz *= 0.8;
+      }
+      c.ball.position.set(c.bx, c.by, c.bz);
+      const f = c.chaser;
+      if (f) {
+        const dx = c.bx - f.x, dz = c.bz - f.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 0.6) {
+          f.x += (dx / d) * 4.5 * dt;
+          f.z += (dz / d) * 4.5 * dt;
+          f.baseYaw = Math.atan2(dx, dz);
+          f.runT = 0.2;
+        } else c.t = Math.min(c.t, 0.3);
+      }
+      if (c.t <= 0) {
+        if (Math.random() < 0.25) this.say(f || bat, 1, 1.5);
+        c.phase = 'return';
+        c.t = 3;
+      }
+    } else if (c.phase === 'return') {
+      // throw back to the bowler and everyone walks back
+      const k = Math.min(1, 1 - c.t / 3);
+      c.ball.position.lerp(new THREE.Vector3(bowl.x, gy + 1.5, bowl.z), Math.min(1, dt * 3));
+      for (const f of c.fielders) {
+        const dx = f.home.x - f.x, dz = f.home.z - f.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 0.3) {
+          f.x += (dx / d) * 2 * dt;
+          f.z += (dz / d) * 2 * dt;
+          f.runT = 0.2;
+        }
+      }
+      void k;
+      if (c.t <= 0) {
+        c.phase = 'runup';
+        c.t = 2;
+        for (const f of c.fielders) f.baseYaw = Math.atan2(s.x - f.x, s.z - f.z);
+      }
+    }
   }
 
   // show a speech bubble over someone's head

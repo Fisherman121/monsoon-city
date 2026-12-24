@@ -29,7 +29,7 @@ function obstaclesNear(x, z) {
         c.obs = [];
         for (const t of c.trees) c.obs.push({ x: t.x, z: t.z, r: t.type === 'banyan' ? 1.0 * t.s : 0.35 * t.s });
         for (const p of c.props) {
-          const r = p.t === 'lamp' ? 0.2 : p.t === 'stall' ? 1.4 : p.t === 'tank' ? 7.2 : p.t === 'bandstand' ? 6.2 : p.t === 'busstop' ? 1.2 : p.t === 'radio' ? 4 : p.t === 'atm' ? 0.8 : 0;
+          const r = p.t === 'lamp' ? 0.2 : p.t === 'stall' ? 1.4 : p.t === 'tank' ? 7.2 : p.t === 'bandstand' ? 6.2 : p.t === 'busstop' ? 1.2 : p.t === 'radio' ? 4 : p.t === 'atm' ? 0.8 : p.t === 'shrine' ? 1.3 : 0;
           if (r) c.obs.push({ x: p.x, z: p.z, r, kind: p.t });
           if (p.t === 'goal') for (const s of [-1, 1]) c.obs.push({ x: p.x, z: p.z + s * 3.5, r: 0.15, kind: 'post' });
         }

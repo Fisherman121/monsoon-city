@@ -938,6 +938,32 @@ function propModel(B, p) {
       B.glow.box(p.x + fx * 0.62, y + 1.75, p.z + fz * 0.62, 0.7, 0.18, 0.04, '#7fd3ff');
       break;
     }
+    case 'shrine': {
+      const fx = Math.sin(p.rot), fz = Math.cos(p.rot);
+      P.box(p.x, y, p.z, 2.6, 0.45, 2.6, '#d9d2c3', { rot: p.rot });
+      P.box(p.x, y + 0.45, p.z, 1.7, 1.5, 1.7, '#f3eee4', { rot: p.rot });
+      P.box(p.x + fx * 0.82, y + 0.55, p.z + fz * 0.82, 0.8, 1.05, 0.06, '#3a1f14', { rot: p.rot });
+      P.box(p.x + fx * 0.86, y + 0.65, p.z + fz * 0.86, 0.36, 0.55, 0.05, '#e8742a', { rot: p.rot });
+      // stepped spire
+      P.box(p.x, y + 1.95, p.z, 1.9, 0.2, 1.9, '#e8742a', { rot: p.rot });
+      P.box(p.x, y + 2.15, p.z, 1.3, 0.55, 1.3, '#f3eee4', { rot: p.rot });
+      P.box(p.x, y + 2.7, p.z, 0.9, 0.5, 0.9, '#e8742a', { rot: p.rot });
+      P.box(p.x, y + 3.2, p.z, 0.5, 0.4, 0.5, '#f3eee4', { rot: p.rot });
+      P.box(p.x, y + 3.6, p.z, 0.2, 0.25, 0.2, '#d4a017', { rot: p.rot });
+      // flag
+      P.box(p.x - fx * 0.6, y + 2.15, p.z - fz * 0.6, 0.05, 3.2, 0.05, '#5a4630');
+      P.box(p.x - fx * 0.6 + Math.cos(p.rot) * 0.45, y + 4.7, p.z - fz * 0.6 - Math.sin(p.rot) * 0.45, 0.9, 0.55, 0.03, '#f07b1d', { rot: p.rot + Math.PI / 2 });
+      // marigolds along the top and the bell at the door
+      for (let k = -3; k <= 3; k++) {
+        const ox = Math.cos(p.rot) * k * 0.24, oz = -Math.sin(p.rot) * k * 0.24;
+        P.box(p.x + fx * 0.9 + ox, y + 1.75 - Math.abs(k) * 0.03, p.z + fz * 0.9 + oz, 0.14, 0.14, 0.14, k % 2 ? '#f5b301' : '#f07b1d');
+      }
+      P.box(p.x + fx * 1.15, y + 1.95, p.z + fz * 1.15, 0.03, 0.35, 0.03, '#444');
+      P.box(p.x + fx * 1.15, y + 1.55, p.z + fz * 1.15, 0.22, 0.28, 0.22, '#c9a227');
+      // oil lamps lit after dark
+      for (const k of [-1, 1]) B.glow.box(p.x + fx * 1.05 + Math.cos(p.rot) * k * 0.7, y + 0.46, p.z + fz * 1.05 - Math.sin(p.rot) * k * 0.7, 0.12, 0.1, 0.12, '#ffb347');
+      break;
+    }
     case 'busstop': {
       P.box(p.x, y, p.z, 5, 0.12, 2, '#9b9b9b');
       P.box(p.x, y + 2.6, p.z, 5.4, 0.15, 2.2, '#c0392b');

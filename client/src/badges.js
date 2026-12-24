@@ -22,6 +22,8 @@ export const BADGES = [
   { id: 'story4', name: 'Everyone knows you', desc: 'Finish all four city stories', test: (s) => !!(s.stories && s.stories.done.length >= 4) },
   { id: 'garage5', name: 'Full garage', desc: 'Own 5 vehicles', test: (s) => s.owned.length >= 5 },
   { id: 'rich', name: 'Lakhpati', desc: 'Have ₹1,00,000 at once', test: (s) => s.money >= 100000 },
+  { id: 'friendly', name: 'Friendly face', desc: 'Greet 5 players back', test: (s) => (s.stats.greets || 0) >= 5 },
+  { id: 'streak7', name: 'Regular visitor', desc: 'Visit 7 days in a row', test: (s) => !!(s.visit && s.visit.best >= 7) },
   { id: 'rounds10', name: 'Regular', desc: 'Play 10 live rounds', test: (s) => (s.stats.rounds || 0) >= 10 },
   { id: 'km50', name: 'Long haul', desc: 'Drive 50 km in total', test: (s) => s.stats.distance >= 50000 },
 ];

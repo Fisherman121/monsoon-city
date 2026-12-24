@@ -334,12 +334,19 @@ export class CityLife {
           this.areas.delete(kk);
         }
       }
+      // fill the nearest first, one area per frame so a new street never
+      // costs a stutter
+      this.pending = [];
       for (const [i, j] of order) {
         const a = cx + i, b = cz + j;
         if (a < 0 || b < 0 || a >= NCH || b >= NCH) continue;
         const kk = this.key(a, b);
-        if (!this.areas.has(kk)) this.areas.set(kk, this.populate(a, b));
+        if (!this.areas.has(kk)) this.pending.push([a, b, kk]);
       }
+    }
+    if (this.pending && this.pending.length) {
+      const [a, b, kk] = this.pending.shift();
+      if (!this.areas.has(kk)) this.areas.set(kk, this.populate(a, b));
     }
     const rain = weather.rain;
     const me = g.driving ? g.driving.veh.pos : g.walker.pos;

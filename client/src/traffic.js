@@ -1,0 +1,337 @@
+// Local street life: cars, autos, buses and people walking. Each player sees
+// their own traffic (it isn't synced), which keeps the network light.
+import * as THREE from 'three';
+import {
+  HALF, CHUNK, NCH, chunkOf, lineHasRoad, lineWidth, lineCoord, groundHeight, isRailLine, chunkInfo,
+} from '../../shared/world.js';
+import { makeVehicle, makePerson, animatePerson, PAINTS, SKIN_TONES, HAIR } from './models.js';
+import { wrapAngle, support } from './physics.js';
+
+const TYPES = ['hatch', 'hatch', 'auto', 'auto', 'scooter', 'hatch', 'bus', 'truck', 'scooter', 'taxi'];
+const LEN = { hatch: 3.8, auto: 2.7, scooter: 1.9, bus: 10, truck: 7.5, taxi: 3.8 };
+
+function laneOffset(w) {
+  if (w === 28) return 8.2;
+  if (w >= 18) return 4.6;
+  return Math.min(2.8, w / 4);
+}
+
+export class Traffic {
+  constructor(game) {
+    this.game = game;
+    this.cars = [];
+    this.peds = [];
+    this.maxCars = game.quality.traffic;
+    this.maxPeds = game.quality.peds;
+    this.spawnT = 0;
+    this.tmp = [];
+  }
+
+  // pick a random road line segment around (x,z) at a distance band
+  randomRoadSpot(x, z, minD, maxD) {
+    for (let tries = 0; tries < 12; tries++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = minD + Math.random() * (maxD - minD);
+      const px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
+      if (Math.abs(px) > HALF - 300 || Math.abs(pz) > HALF - 300) continue;
+      const axis = Math.random() < 0.5 ? 'v' : 'h';
+      const k = Math.round(((axis === 'v' ? px : pz) + HALF) / CHUNK);
+      const c = chunkOf(axis === 'v' ? pz : px);
+      if (c < 0 || c >= NCH) continue;
+      if (!lineHasRoad(axis, k, c)) continue;
+      const w = lineWidth(axis, k, c);
+      return { axis, k, w, along: axis === 'v' ? pz : px };
+    }
+    return null;
+  }
+
+  spawnCar(f) {
+    const spot = this.randomRoadSpot(f.x, f.z, 110, 300);
+    if (!spot) return;
+    let type = TYPES[Math.floor(Math.random() * TYPES.length)];
+    const info = chunkInfo(chunkOf(f.x), chunkOf(f.z));
+    if (info.type === 'old' && (type === 'bus' || type === 'truck')) type = 'scooter';
+    const dir = Math.random() < 0.5 ? 1 : -1;
+    const paint = type === 'taxi' ? '#f1c40f' : PAINTS[Math.floor(Math.random() * PAINTS.length)];
+    const mesh = makeVehicle(type === 'taxi' ? 'hatch' : type, paint);
+    if (type === 'taxi') {
+      // black body, yellow roof: the classic city cab, simplified
+      mesh.traverse((o) => {
+        if (o.isMesh && o.geometry.attributes.color) {
+          /* keep vertex colours */
+        }
+      });
+    }
+    const driver = type === 'scooter' ? makePerson({ shirt: PAINTS[Math.floor(Math.random() * 10)], skin: SKIN_TONES[Math.floor(Math.random() * 6)], hair: HAIR[0] }) : null;
+    if (driver) {
+      const seat = mesh.userData.seats[0];
+      driver.position.set(seat[0], seat[1] - 0.55, seat[2]);
+      animatePerson(driver, 'ride', 0, 0.016);
+      mesh.userData.root.add(driver);
+    }
+    this.game.scene.add(mesh);
+    const lane = laneOffset(spot.w) * (spot.w >= 18 && Math.random() < 0.4 ? 0.5 : 1);
+    const car = {
+      type, mesh, axis: spot.axis, k: spot.k, dir, along: spot.along, lane, w: spot.w,
+      speed: 6 + Math.random() * 4, target: type === 'bus' || type === 'truck' ? 9 : 10 + Math.random() * 5,
+      yaw: 0, x: 0, z: 0, y: 0, turn: null, wait: 0, len: LEN[type] || 4, stunned: 0, honkT: 0,
+    };
+    this.placeOnLine(car);
+    this.cars.push(car);
+  }
+
+  placeOnLine(car) {
+    const at = lineCoord(car.k);
+    // keep left: left of heading (fx,fz) is (fz,-fx)
+    const fx = car.axis === 'v' ? 0 : car.dir;
+    const fz = car.axis === 'v' ? car.dir : 0;
+    const lx = fz, lz = -fx;
+    car.x = (car.axis === 'v' ? at : car.along) + lx * car.lane;
+    car.z = (car.axis === 'v' ? car.along : at) + lz * car.lane;
+    car.yaw = Math.atan2(fx, fz);
+  }
+
+  nextJunction(car) {
+    // the next chunk-edge line crossing ahead
+    const a = car.along;
+    const kk = car.dir > 0 ? Math.floor((a + HALF) / CHUNK) + 1 : Math.ceil((a + HALF) / CHUNK) - 1;
+    return { kk, at: lineCoord(kk) };
+  }
+
+  update(dt, t, weather) {
+    const f = this.game.focus;
+    this.spawnT -= dt;
+    if (this.spawnT <= 0) {
+      this.spawnT = 0.4;
+      const rain = weather.rain;
+      const want = Math.round(this.maxCars * (1 - rain * 0.35));
+      if (this.cars.length < want) this.spawnCar(f);
+      const wantP = Math.round(this.maxPeds * (1 - rain * 0.5));
+      if (this.peds.length < wantP) this.spawnPed(f, rain);
+    }
+    const water = weather.water;
+    const player = this.game.driving ? this.game.driving.veh.pos : this.game.walker.pos;
+    const playerR = this.game.driving ? 2 : 0.6;
+
+    for (let i = this.cars.length - 1; i >= 0; i--) {
+      const c = this.cars[i];
+      const d = Math.hypot(c.x - f.x, c.z - f.z);
+      if (d > 380) {
+        this.removeCar(i);
+        continue;
+      }
+      if (c.stunned > 0) {
+        c.stunned -= dt;
+        c.speed *= 1 - Math.min(1, 3 * dt);
+      } else {
+        // look ahead for the player or another car
+        let blocked = false;
+        const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
+        const check = (ox, oz, r) => {
+          const dx = ox - c.x, dz = oz - c.z;
+          const ahead = dx * fx + dz * fz;
+          const side = Math.abs(dx * fz - dz * fx);
+          return ahead > 0 && ahead < c.len / 2 + 9 + c.speed * 0.6 && side < 1.6 + r;
+        };
+        if (check(player.x, player.z, playerR) && Math.abs(player.y - c.y) < 3) blocked = true;
+        if (!blocked)
+          for (const o of this.cars) {
+            if (o === c) continue;
+            if (Math.abs(o.x - c.x) > 30 || Math.abs(o.z - c.z) > 30) continue;
+            if (check(o.x, o.z, 0.8)) {
+              blocked = true;
+              break;
+            }
+          }
+        const depth = water - groundHeight(c.x, c.z);
+        let target = c.target * (1 - weather.rain * 0.25);
+        if (depth > 0.3) target *= 0.3;
+        if (blocked) {
+          c.speed = Math.max(0, c.speed - 16 * dt);
+          c.wait += dt;
+          if (c.wait > 2.5 && c.honkT <= 0 && d < 90) {
+            this.game.sound.horn(c.type === 'bus' || c.type === 'truck' ? 'bus' : c.type, c.x, c.z);
+            c.honkT = 3 + Math.random() * 3;
+          }
+        } else {
+          c.wait = 0;
+          c.speed += (target - c.speed) * Math.min(1, 1.2 * dt);
+        }
+        c.honkT -= dt;
+      }
+      // follow the lane, turning at junctions
+      if (c.turn) {
+        const tr = c.turn;
+        tr.t += (c.speed * dt) / tr.len;
+        const u = Math.min(1, tr.t);
+        const iu = 1 - u;
+        c.x = iu * iu * tr.p0.x + 2 * iu * u * tr.p1.x + u * u * tr.p2.x;
+        c.z = iu * iu * tr.p0.z + 2 * iu * u * tr.p1.z + u * u * tr.p2.z;
+        const tx = 2 * iu * (tr.p1.x - tr.p0.x) + 2 * u * (tr.p2.x - tr.p1.x);
+        const tz = 2 * iu * (tr.p1.z - tr.p0.z) + 2 * u * (tr.p2.z - tr.p1.z);
+        c.yaw = Math.atan2(tx, tz);
+        if (u >= 1) {
+          Object.assign(c, tr.after);
+          c.turn = null;
+          this.placeOnLine(c);
+        }
+      } else {
+        const j = this.nextJunction(c);
+        const distTo = (j.at - c.along) * c.dir;
+        c.along += c.dir * c.speed * dt;
+        if (distTo < c.lane + 3 && distTo > -1) this.decide(c, j);
+        else this.placeOnLine(c);
+      }
+      c.y = support(c.x, c.z, c.y + 1, 1.0);
+      if (!isFinite(c.y)) c.y = groundHeight(c.x, c.z);
+      c.mesh.position.set(c.x, c.y, c.z);
+      c.mesh.rotation.y = c.yaw;
+      for (const w of c.mesh.userData.wheels) w.rotation.x += (c.speed * dt) / 0.35;
+      const lights = c.mesh.getObjectByName('lights');
+      if (lights) lights.visible = this.game.env.night > 0.3 || weather.rain > 0.5;
+    }
+
+    // people
+    for (let i = this.peds.length - 1; i >= 0; i--) {
+      const p = this.peds[i];
+      const d = Math.hypot(p.x - f.x, p.z - f.z);
+      if (d > 220) {
+        this.game.scene.remove(p.mesh);
+        this.peds.splice(i, 1);
+        continue;
+      }
+      if (p.down > 0) {
+        p.down -= dt;
+        p.mesh.rotation.x = Math.min(Math.PI / 2, p.mesh.rotation.x + dt * 6);
+        if (p.down <= 0) p.mesh.rotation.x = 0;
+        continue;
+      }
+      // hit by the player's vehicle?
+      if (this.game.driving) {
+        const v = this.game.driving.veh;
+        const dx = p.x - v.pos.x, dz = p.z - v.pos.z;
+        if (dx * dx + dz * dz < 2.4 && Math.abs(v.speed) > 3) {
+          p.down = 3;
+          p.x += Math.sign(dx || 1) * 1.5;
+          p.z += Math.sign(dz || 1) * 1.5;
+          this.game.sound.play('bump');
+          this.game.activities.onBumpPed();
+          continue;
+        }
+        // jump out of the way
+        if (dx * dx + dz * dz < 60 && Math.abs(v.speed) > 6) p.flee = 1.2;
+      }
+      const sp = p.flee > 0 ? 5.5 : p.speed;
+      if (p.flee > 0) p.flee -= dt;
+      p.along += p.dir * sp * dt;
+      const at = lineCoord(p.k);
+      const x = p.axis === 'v' ? at + p.side : p.along;
+      const z = p.axis === 'v' ? p.along : at + p.side;
+      // turn back at the end of the block
+      const blockEdge = ((p.along + HALF) % CHUNK + CHUNK) % CHUNK;
+      if ((p.dir > 0 && blockEdge > CHUNK - 14) || (p.dir < 0 && blockEdge < 14)) {
+        if (p.turnCd <= 0) {
+          p.dir *= -1;
+          p.turnCd = 3;
+        }
+      }
+      p.turnCd -= dt;
+      p.x = x;
+      p.z = z;
+      p.y = support(x, z, p.y + 0.5);
+      p.mesh.position.set(x, p.y, z);
+      p.mesh.rotation.y = p.axis === 'v' ? (p.dir > 0 ? 0 : Math.PI) : p.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+      const umb = p.mesh.userData.umbrella;
+      if (umb) umb.visible = weather.rain > 0.15;
+      if (d < 90) animatePerson(p.mesh, sp > 4 ? 'run' : 'walk', sp, dt);
+    }
+  }
+
+  decide(c, j) {
+    // which ways can we go at this junction?
+    const cross = c.axis === 'v' ? 'h' : 'v';
+    const crossK = j.kk;
+    const myK = c.k;
+    const opts = [];
+    const cNext = chunkOf(j.at + c.dir * 5);
+    if (cNext >= 0 && cNext < NCH && lineHasRoad(c.axis, myK, cNext)) opts.push('straight', 'straight');
+    for (const turnDir of [1, -1]) {
+      // the crossing line runs along the other axis; the road leaving us to one side
+      const cc = chunkOf(lineCoord(myK) + turnDir * 5);
+      if (cc >= 0 && cc < NCH && lineHasRoad(cross, crossK, cc)) opts.push(turnDir);
+    }
+    if (!opts.length) {
+      // dead end: u-turn
+      c.dir *= -1;
+      this.placeOnLine(c);
+      return;
+    }
+    const pick = opts[Math.floor(Math.random() * opts.length)];
+    if (pick === 'straight') {
+      c.along += c.dir * (c.lane * 2 + 4);
+      this.placeOnLine(c);
+      return;
+    }
+    const w2 = lineWidth(cross, crossK, chunkOf(lineCoord(myK) + pick * 5));
+    const after = { axis: cross, k: crossK, dir: pick, along: lineCoord(myK) + pick * (laneOffset(w2) + 6), lane: laneOffset(w2), w: w2 };
+    const p0 = { x: c.x, z: c.z };
+    const tmp = { ...c, ...after };
+    this.placeOnLine(tmp);
+    const p2 = { x: tmp.x, z: tmp.z };
+    // control point: where the two lane lines meet
+    const p1 = c.axis === 'v' ? { x: p0.x, z: p2.z } : { x: p2.x, z: p0.z };
+    const len = Math.hypot(p1.x - p0.x, p1.z - p0.z) + Math.hypot(p2.x - p1.x, p2.z - p1.z);
+    c.turn = { p0, p1, p2, t: 0, len: Math.max(1, len * 0.85), after };
+  }
+
+  removeCar(i) {
+    const c = this.cars[i];
+    this.game.scene.remove(c.mesh);
+    c.mesh.traverse((o) => o.geometry && o.geometry.dispose());
+    this.cars.splice(i, 1);
+  }
+
+  spawnPed(f, rain) {
+    const spot = this.randomRoadSpot(f.x, f.z, 50, 180);
+    if (!spot || spot.w === 28) return;
+    const side = (spot.w / 2 + 1.4) * (Math.random() < 0.5 ? 1 : -1);
+    const shirts = ['#e74c3c', '#3498db', '#f1c40f', '#ecf0f1', '#9b59b6', '#1abc9c', '#e67e22', '#c0392b', '#2c3e50', '#fd79a8'];
+    const mesh = makePerson({
+      shirt: shirts[Math.floor(Math.random() * shirts.length)],
+      pants: Math.random() < 0.5 ? '#2d3436' : '#4b5d6e',
+      skin: SKIN_TONES[Math.floor(Math.random() * SKIN_TONES.length)],
+      hair: HAIR[Math.floor(Math.random() * HAIR.length)],
+      umbrella: ['#1b1b1b', '#c0392b', '#2471a3', '#8e44ad'][Math.floor(Math.random() * 4)],
+    });
+    this.game.scene.add(mesh);
+    this.peds.push({ mesh, axis: spot.axis, k: spot.k, side, along: spot.along, dir: Math.random() < 0.5 ? 1 : -1, speed: 1.1 + Math.random() * 0.6, x: 0, y: 0, z: 0, down: 0, flee: 0, turnCd: 0 });
+    void rain;
+  }
+
+  scare(pos) {
+    for (const p of this.peds) if (Math.hypot(p.x - pos.x, p.z - pos.z) < 15) p.flee = 1.5;
+  }
+
+  obstacles() {
+    const out = this.tmp;
+    out.length = 0;
+    const f = this.game.focus;
+    for (const c of this.cars) {
+      if (Math.abs(c.x - f.x) > 40 || Math.abs(c.z - f.z) > 40) continue;
+      const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
+      const r = c.type === 'scooter' ? 0.6 : c.type === 'bus' || c.type === 'truck' ? 1.3 : 0.95;
+      const n = c.len > 5 ? 3 : c.len > 3 ? 2 : 1;
+      for (let i = 0; i < n; i++) {
+        const k = n === 1 ? 0 : (i / (n - 1) - 0.5) * (c.len - r * 2);
+        out.push({ x: c.x + fx * k, z: c.z + fz * k, y: c.y, r, onHit: (me) => {
+          c.stunned = 2.5;
+          c.speed = 0;
+          if (Math.abs(me.speed) > 8) this.game.activities.onCrashTraffic();
+        } });
+      }
+    }
+    return [...out];
+  }
+}
+
+export { THREE, wrapAngle };

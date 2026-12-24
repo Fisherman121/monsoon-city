@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#11202b" />
+    <meta name="description" content="Monsoon City: an open-world multiplayer game in your browser. Ride scooters, autos and trains through a rainy coastal city with friends." />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <title>Monsoon City</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+
+    <!-- title screen -->
+    <div id="title" class="screen">
+      <div class="rainfx"></div>
+      <div class="title-card">
+        <h1>Monsoon City</h1>
+        <p class="tag">An island city, a long rainy season, and everyone online in it with you.</p>
+        <label class="field">Your name
+          <input id="name" maxlength="16" autocomplete="off" spellcheck="false" />
+        </label>
+        <div class="field">Shirt colour
+          <div id="shirts" class="swatches"></div>
+        </div>
+        <div class="field row">
+          <span>Graphics</span>
+          <select id="quality">
+            <option value="auto">Auto</option>
+            <option value="low">Low (older phones)</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select>
+        </div>
+        <button id="play" class="big">Play</button>
+        <p id="netstatus" class="small">Connecting to the city server…</p>
+        <details class="howto">
+          <summary>Controls</summary>
+          <div class="cols">
+            <div>
+              <b>Computer</b>
+              <ul>
+                <li><kbd>W A S D</kbd> move or drive</li>
+                <li><kbd>Mouse</kbd> look (click to lock)</li>
+                <li><kbd>Shift</kbd> sprint, turbo</li>
+                <li><kbd>Space</kbd> jump, handbrake</li>
+                <li><kbd>E</kbd> get in or out, use</li>
+                <li><kbd>H</kbd> horn &nbsp; <kbd>G</kbd> wave</li>
+                <li><kbd>M</kbd> map &nbsp; <kbd>P</kbd> phone</li>
+                <li><kbd>T</kbd> chat &nbsp; <kbd>C</kbd> camera</li>
+                <li><kbd>R</kbd> flip vehicle back</li>
+              </ul>
+            </div>
+            <div>
+              <b>Phone</b>
+              <ul>
+                <li>Left thumb: move or drive</li>
+                <li>Right thumb: swipe to look</li>
+                <li>Buttons: jump, get in, sprint</li>
+                <li>Push the stick all the way to run</li>
+              </ul>
+            </div>
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <!-- HUD -->
+    <div id="hud" class="hidden">
+      <div id="topleft">
+        <div id="place">Monsoon City</div>
+        <div id="clock"><span id="time">9:00 AM</span> · <span id="weather">Clear</span></div>
+        <div id="online" class="small"></div>
+      </div>
+      <div id="topright">
+        <div id="money">₹0</div>
+        <div id="finds" class="small"></div>
+      </div>
+      <canvas id="minimap" width="200" height="200"></canvas>
+      <div id="toasts"></div>
+      <div id="objective" class="hidden">
+        <div id="obj-title"></div>
+        <div id="obj-text"></div>
+        <div id="obj-timer"></div>
+      </div>
+      <div id="prompt" class="hidden"></div>
+      <div id="speedo" class="hidden">
+        <div id="kmh">0</div><div class="unit">km/h</div>
+        <div id="turbo"><div id="turbo-fill"></div></div>
+      </div>
+      <div id="chatlog"></div>
+      <form id="chatform" class="hidden"><input id="chatinput" maxlength="120" autocomplete="off" placeholder="Say something… (Enter to send)" /></form>
+      <div id="center-msg"></div>
+      <div id="fade"></div>
+    </div>
+
+    <!-- touch controls -->
+    <div id="touch" class="hidden">
+      <div id="stick-zone"></div>
+      <div id="look-zone"></div>
+      <div id="stick"><div id="stick-knob"></div></div>
+      <div id="tbtns">
+        <button data-act="jump" class="tb big1" id="tb-jump">Jump</button>
+        <button data-act="enter" class="tb big2" id="tb-enter">Get in</button>
+        <button data-act="sprint" class="tb" id="tb-sprint">Run</button>
+        <button data-act="horn" class="tb small" id="tb-horn">Horn</button>
+      </div>
+      <div id="tbtns-top">
+        <button data-act="phone" class="tb mini">Phone</button>
+        <button data-act="map" class="tb mini">Map</button>
+        <button data-act="chat" class="tb mini">Chat</button>
+        <button data-act="cam" class="tb mini">Cam</button>
+        <button data-act="emote" class="tb mini">Wave</button>
+      </div>
+    </div>
+
+    <!-- phone menu -->
+    <div id="phone" class="overlay hidden">
+      <div class="phone-card">
+        <div class="phone-head">
+          <span id="phone-title">Phone</span>
+          <button class="x" data-close="phone">✕</button>
+        </div>
+        <div class="tabs" id="phone-tabs">
+          <button data-tab="jobs" class="on">Jobs</button>
+          <button data-tab="garage">Garage</button>
+          <button data-tab="players">Players</button>
+          <button data-tab="progress">Progress</button>
+          <button data-tab="settings">Settings</button>
+        </div>
+        <div id="phone-body"></div>
+      </div>
+    </div>
+
+    <!-- big map -->
+    <div id="bigmap" class="overlay hidden">
+      <div class="map-card">
+        <div class="phone-head"><span>Map</span><span class="small" id="map-hint">Drag to pan · tap a spot to set a waypoint</span><button class="x" data-close="bigmap">✕</button></div>
+        <canvas id="mapcanvas" width="900" height="900"></canvas>
+        <div id="map-legend" class="small"></div>
+      </div>
+    </div>
+
+    <div id="loading" class="screen hidden"><div class="loader"></div><p id="loadtext">Building the city…</p></div>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

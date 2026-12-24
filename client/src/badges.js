@@ -26,6 +26,7 @@ export const BADGES = [
   { id: 'friendly', name: 'Friendly face', desc: 'Greet 5 players back', test: (s) => (s.stats.greets || 0) >= 5 },
   { id: 'streak7', name: 'Regular visitor', desc: 'Visit 7 days in a row', test: (s) => !!(s.visit && s.visit.best >= 7) },
   { id: 'biz1', name: 'Seth ji', desc: 'Own a business', test: (s) => !!(s.biz && Object.keys(s.biz).length) },
+  { id: 'foodie', name: 'Foodie', desc: 'Try 10 different street foods and shop specials', test: (s) => (s.tastes || []).length >= 10 },
   { id: 'rounds10', name: 'Regular', desc: 'Play 10 live rounds', test: (s) => (s.stats.rounds || 0) >= 10 },
   { id: 'km50', name: 'Long haul', desc: 'Drive 50 km in total', test: (s) => s.stats.distance >= 50000 },
 ];

@@ -328,9 +328,17 @@ export class Activities {
       return;
     }
     g.addMoney(-30);
-    const treats = ['vada pav', 'cutting chai', 'masala dosa', 'kulfi', 'bhel', 'samosa', 'coconut water', 'pav bhaji', 'jalebi'];
-    const t = treats[Math.floor(Math.random() * treats.length)];
-    g.ui.toast(`${name}: one ${t}. You feel quick! Faster running and a full turbo for 90 seconds.`, 'good', 5000);
+    // each kind of shop has its own speciality; street stalls sell whatever's hot
+    const SPECIAL = [[/Sweets/, 'plate of jalebi'], [/Chai/, 'cutting chai'], [/Bakery/, 'bag of khari biscuits'], [/Dosa/, 'masala dosa'], [/Vada/, 'vada pav'], [/Thali/, 'full thali'], [/Kulfi/, 'malai kulfi'], [/Bhel/, 'bhel puri'], [/Lunch/, 'fish thali'], [/Coffee/, 'filter coffee'], [/Coconut/, 'coconut water'], [/Fry/, 'bombil fry'], [/Fish/, 'fried pomfret'], [/Fruits/, 'cut mango'], [/Spices/, 'paper cone of masala chana']];
+    const street = ['samosa', 'plate of pav bhaji', 'roasted bhutta', 'plate of pani puri', 'glass of sugarcane juice'];
+    const sp = SPECIAL.find(([re]) => re.test(name));
+    const t = sp ? sp[1] : street[Math.floor(Math.random() * street.length)];
+    const tastes = (g.save.tastes = g.save.tastes || []);
+    const fresh = !tastes.includes(t);
+    if (fresh) tastes.push(t);
+    const all = SPECIAL.length + street.length;
+    g.ui.toast(`${name}: ${/^[aeiou]/.test(t) ? 'an' : 'a'} ${t}.${fresh ? ` New taste (${tastes.length} of ${all})!` : ''} Faster running and a full turbo for 90 seconds.`, 'good', 5000);
+    if (fresh) this.xp(20, 'New taste');
     this.buffT = 90;
     if (g.driving) g.driving.veh.boost = 1;
     this.bump('snack');

@@ -225,6 +225,7 @@ export class Input {
       reset: !t && (p.has('KeyR') || p.has('reset')),
       job: !t && (p.has('KeyJ') || p.has('job')),
       emote: !t && (p.has('KeyG') || p.has('emote')),
+      pick: t ? null : p.has('Digit1') ? 'wave' : p.has('Digit2') ? 'namaste' : p.has('Digit3') ? 'dance' : p.has('Digit4') ? 'sitg' : null,
       escape: p.has('Escape'),
     };
     p.clear();

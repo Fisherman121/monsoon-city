@@ -127,7 +127,7 @@ export function makePerson(opts = {}) {
 // pose: 'idle' | 'walk' | 'run' | 'jump' | 'sit' | 'ride' | 'swim' | 'climb'
 export function animatePerson(g, pose, speed, dt) {
   const u = g.userData;
-  u.phase += dt * (pose === 'run' ? 11 : pose === 'walk' ? 7 : pose === 'swim' ? 4 : pose === 'climb' ? 6 : 2);
+  u.phase += dt * (pose === 'run' ? 11 : pose === 'walk' ? 7 : pose === 'dance' ? 7.5 : pose === 'swim' ? 4 : pose === 'climb' ? 6 : 2);
   const s = Math.sin(u.phase);
   const k = pose === 'run' ? 1.0 : pose === 'walk' ? 0.55 : 0;
   u.body.position.y = 0;
@@ -191,6 +191,36 @@ export function animatePerson(g, pose, speed, dt) {
     u.armR.rotation.x = 0;
     u.legL.rotation.x = 0;
     u.legR.rotation.x = 0;
+  } else if (pose === 'namaste') {
+    // palms together at the chest, a small bow
+    u.armR.rotation.x = -1.35;
+    u.armL.rotation.x = -1.35;
+    u.armR.rotation.z = -0.5;
+    u.armL.rotation.z = 0.5;
+    u.body.rotation.x = 0.16;
+    u.legL.rotation.x = 0;
+    u.legR.rotation.x = 0;
+  } else if (pose === 'dance') {
+    // arms up, shoulders and hips going, a bounce on every beat
+    u.body.position.y = -Math.abs(Math.sin(u.phase)) * 0.09;
+    u.body.rotation.y = Math.sin(u.phase) * 0.3;
+    u.armR.rotation.z = 2.5 + Math.sin(u.phase * 2) * 0.35;
+    u.armL.rotation.z = -2.5 + Math.sin(u.phase * 2 + Math.PI) * 0.35;
+    u.armR.rotation.x = Math.sin(u.phase) * 0.3;
+    u.armL.rotation.x = -Math.sin(u.phase) * 0.3;
+    u.legL.rotation.x = Math.max(0, Math.sin(u.phase)) * -0.5;
+    u.legR.rotation.x = Math.max(0, -Math.sin(u.phase)) * -0.5;
+    bendL = Math.max(0, Math.sin(u.phase)) * 0.9 + 0.15;
+    bendR = Math.max(0, -Math.sin(u.phase)) * 0.9 + 0.15;
+  } else if (pose === 'sitg') {
+    // sitting on the ground, legs out in front
+    u.body.position.y = -0.78;
+    u.legL.rotation.x = -1.5;
+    u.legR.rotation.x = -1.5;
+    bendL = bendR = 0.12;
+    u.armL.rotation.x = 0.5;
+    u.armR.rotation.x = 0.5;
+    u.body.rotation.x = -0.1;
   } else {
     u.legL.rotation.x *= 0.8;
     u.legR.rotation.x *= 0.8;
@@ -198,7 +228,9 @@ export function animatePerson(g, pose, speed, dt) {
     u.armR.rotation.x = -Math.sin(u.phase * 0.5) * 0.04;
     u.armR.rotation.z = 0;
   }
-  if (pose !== 'wave') u.armR.rotation.z = 0;
+  if (pose !== 'wave' && pose !== 'namaste' && pose !== 'dance') u.armR.rotation.z = 0;
+  if (pose !== 'namaste' && pose !== 'dance') u.armL.rotation.z = 0;
+  if (pose !== 'dance') u.body.rotation.y = 0;
   if (kneeL) {
     const f = Math.min(1, dt * 18);
     kneeL.rotation.x += (bendL - kneeL.rotation.x) * f;

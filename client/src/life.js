@@ -757,6 +757,15 @@ export class CityLife {
     }
   }
 
+  // dancing draws a little crowd reaction
+  onPlayerDance(pos) {
+    for (const p of this.people) if (Math.hypot(p.x - pos.x, p.z - pos.z) < 16 && !p.down) {
+      p.faceT = 5;
+      if (Math.random() < 0.5) this.say(p, Math.random() < 0.5 ? 4 : 3, 2.5);
+    }
+    for (const a of this.animals) if (a.kind === 'dog' && Math.hypot(a.x - pos.x, a.z - pos.z) < 14) this.bark(a);
+  }
+
   // honking: dogs bark, cows shuffle off, people turn to look
   onHorn(pos) {
     for (const a of this.animals) {

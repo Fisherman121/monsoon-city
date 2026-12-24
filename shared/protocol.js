@@ -1,7 +1,7 @@
 // Shared network constants.
 export const PROTOCOL = 3;
 export const VEH_CODES = ['', 'bicycle', 'scooter', 'auto', 'hatch', 'bike', 'jeep', 'boat', 'sports', 'train'];
-export const ANIMS = ['idle', 'walk', 'run', 'jump', 'swim', 'climb', 'sit', 'ride', 'wave', 'glide'];
+export const ANIMS = ['idle', 'walk', 'run', 'jump', 'swim', 'climb', 'sit', 'ride', 'wave', 'glide', 'namaste', 'dance', 'sitg'];
 export const SEND_HZ = 10;
 export const WORLD_CAP = 40;
 export const VIEW_RADIUS = 650;

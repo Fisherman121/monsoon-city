@@ -165,6 +165,8 @@ body.touch #dlg-text { font-size: 13px; }
 .t-horn { right: calc(var(--b) * 1.22); bottom: calc(var(--b) * 1.22); width: calc(var(--b) * 0.78); height: calc(var(--b) * 0.78); }
 .t-horn svg { width: 46%; height: 46%; }
 #tbtns-top { position: absolute; right: calc(12px + env(safe-area-inset-right)); top: calc(56px + env(safe-area-inset-top)); display: flex; gap: 6px; }
+#emotes { position: absolute; right: calc(12px + env(safe-area-inset-right)); top: calc(106px + env(safe-area-inset-top)); display: flex; gap: 6px; pointer-events: auto; padding: 5px; background: var(--coal); border: 2px solid var(--yellow); border-radius: 6px; box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.6); }
+#emotes .tb.mini { border-color: rgba(246, 239, 225, 0.35); }
 .tb.mini { position: static; width: 44px; height: 42px; border-radius: 6px; border: 2px solid var(--edge); background: rgba(21, 25, 39, 0.82); box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.5); }
 .tb.mini svg { width: 19px; height: 19px; }
 .tb.mini span { font-size: 7.5px; margin-top: 2px; }

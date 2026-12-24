@@ -27,6 +27,7 @@ import { CityLife } from './life.js';
 import { Stories } from './stories.js';
 import { capturePhoto } from './photo.js';
 import { Fireworks } from './fireworks.js';
+import { Crossings } from './crossings.js';
 import { setButton } from './icons.js';
 import { startTitleScene } from './titlescene.js';
 
@@ -228,6 +229,7 @@ class Game {
     this.football = new Football(this);
     this.effects = new Effects(this);
     this.fireworks = new Fireworks(this);
+    this.crossings = new Crossings(this);
     this.activities.rebuildPerson();
     this.ui.money(s.money);
     this.setupPhone();
@@ -626,6 +628,7 @@ class Game {
 
     // world systems
     this.trains.update(t, dt);
+    if (this.crossings) this.crossings.update(dt);
     this.traffic.update(dt, t, weather);
     this.life.update(dt, t, weather);
     this.stories.update(dt);

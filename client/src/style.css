@@ -195,6 +195,8 @@ body.touch #center-msg { font-size: 32px; }
   body.touch #objective { width: 56vw; top: calc(112px + env(safe-area-inset-top)); left: auto; right: 10px; }
   body.touch #toasts { left: 10vw; width: 80vw; top: calc(200px + env(safe-area-inset-top)); }
   body.touch #chatlog { width: 80vw; bottom: 260px; }
+  body.touch #speedo { left: 26%; bottom: 31vh; }
+  body.touch #dialog { width: 88vw; top: 44%; }
 }
 
 /* ------------------------------------------------------------ phone and map */

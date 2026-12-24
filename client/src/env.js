@@ -139,6 +139,28 @@ export class Environment {
     this.tmp = new THREE.Color();
   }
 
+  // a rainbow opposite the sun when the sun comes out after rain
+  makeRainbow() {
+    const geo = new THREE.RingGeometry(0.86, 1, 96, 1, 0, Math.PI);
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: { strength: { value: 0 } },
+      vertexShader: 'varying float r; void main(){ r = length(position.xy); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: `varying float r; uniform float strength;
+        vec3 hue(float h){ return clamp(abs(mod(h*6.0+vec3(0.0,4.0,2.0),6.0)-3.0)-1.0,0.0,1.0); }
+        void main(){ float t = (r - 0.86) / 0.14; vec3 c = hue(t * 0.8); float a = sin(t * 3.14159) * strength * 0.5; gl_FragColor = vec4(c * a, a); }`,
+    });
+    this.rainbow = new THREE.Mesh(geo, mat);
+    this.rainbow.frustumCulled = false;
+    this.rainbow.renderOrder = -1;
+    this.rainbow.visible = false;
+    this.scene.add(this.rainbow);
+    this.wetK = 0;
+  }
+
   update(timeMs, camPos, dt) {
     const w = weatherAt(timeMs);
     this.state = w;
@@ -205,6 +227,23 @@ export class Environment {
     this.rainMat.uniforms.wind.value.set(Math.cos(w.wind) * w.windStrength * 8, Math.sin(w.wind) * w.windStrength * 8);
     this.rainMat.uniforms.color.value.set('#c8d6e5').multiplyScalar(0.3 + dayK * 0.7);
     this.rain.visible = w.rain > 0.01;
+    // rainbow: after real rain, once it has stopped and the sun is up
+    if (!this.rainbow && this.scene) this.makeRainbow();
+    if (this.rainbow) {
+      if (w.rain > 0.25) this.wetK = 1;
+      else this.wetK = Math.max(0, this.wetK - (dt || 0.016) / 200);
+      const k = this.wetK * THREE.MathUtils.smoothstep(0.12 - w.rain, 0, 0.12) * THREE.MathUtils.smoothstep(sh, 0.05, 0.25) * (1 - THREE.MathUtils.smoothstep(sh, 0.6, 0.85)) * (1 - w.cloud * 0.6);
+      this.rainbow.visible = k > 0.02;
+      if (this.rainbow.visible) {
+        const anti = new THREE.Vector3(-sd.x, 0, -sd.z).normalize();
+        const R = 1300;
+        this.rainbow.position.copy(camPos).addScaledVector(anti, 1600);
+        this.rainbow.position.y = camPos.y - R * Math.min(0.8, sd.y * 1.2);
+        this.rainbow.scale.setScalar(R);
+        this.rainbow.lookAt(camPos.x, this.rainbow.position.y, camPos.z);
+        this.rainbow.material.uniforms.strength.value = k;
+      }
+    }
     void dt;
     return w;
   }

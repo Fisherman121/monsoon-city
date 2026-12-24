@@ -485,6 +485,12 @@ class Game {
         }
         ent.veh.impact = 0;
       }
+      // spray from puddles and flooded streets
+      const v = ent.veh;
+      if (!v.airborne && Math.abs(v.speed) > 7 && (weather.rain > 0.4 || v.inWater > 0.1) && Math.random() < dt * (v.inWater > 0.1 ? 14 : 5)) {
+        const bx = v.pos.x - Math.sin(v.yaw) * v.spec.len * 0.45, bz = v.pos.z - Math.cos(v.yaw) * v.spec.len * 0.45;
+        this.effects.splash(bx, v.pos.y + 0.2, bz, v.inWater > 0.1 ? 6 : 3);
+      }
       if (ent.veh.landed > 0.5) {
         this.activities.onLand(ent.veh.landed);
         ent.veh.landed = 0;

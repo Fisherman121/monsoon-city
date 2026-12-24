@@ -261,6 +261,49 @@ function prism(b, pts, hw, color) {
   }
 }
 
+// the painted back of a lorry, as seen on every highway
+let backMat = null;
+function truckBackMat() {
+  if (backMat) return backMat;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 144;
+  const g = c.getContext('2d');
+  g.fillStyle = '#f7c531';
+  g.fillRect(0, 0, 256, 144);
+  for (let i = 0; i < 16; i++) {
+    g.fillStyle = i % 2 ? '#c0392b' : '#2471a3';
+    g.fillRect(i * 16, 0, 16, 10);
+    g.fillRect(i * 16 + 8, 134, 16, 10);
+  }
+  g.fillStyle = '#c0392b';
+  g.font = '30px Bungee, Impact, sans-serif';
+  g.textAlign = 'center';
+  g.fillText('HORN', 128, 52);
+  g.fillStyle = '#1e7a3a';
+  g.font = '22px Bungee, Impact, sans-serif';
+  g.fillText('OK', 128, 82);
+  g.fillStyle = '#2471a3';
+  g.font = '26px Bungee, Impact, sans-serif';
+  g.fillText('PLEASE', 128, 114);
+  for (const [x, y] of [[28, 72], [228, 72]]) {
+    g.fillStyle = '#e84393';
+    for (let a = 0; a < 6; a++) {
+      g.beginPath();
+      g.arc(x + Math.cos(a) * 10, y + Math.sin(a) * 10, 7, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.fillStyle = '#f1c40f';
+    g.beginPath();
+    g.arc(x, y, 6, 0, Math.PI * 2);
+    g.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  backMat = new THREE.MeshLambertMaterial({ map: t });
+  return backMat;
+}
+
 function merged(fill) {
   const b = new Builder(false);
   const glow = new Builder(false);
@@ -469,24 +512,51 @@ export function makeVehicle(type, color, opts = {}) {
     seats = [[-0.4, 0.75, 0], [0.4, 0.75, 0], [-0.4, 0.75, -1.1], [0.4, 0.75, -1.1]];
   } else if (type === 'bus' || type === 'truck') {
     const L = type === 'bus' ? 10 : 7.5;
-    const col = type === 'bus' ? '#c0392b' : c;
-    root.add(merged((b, gl) => {
-      if (type === 'bus') {
-        b.box(0, 0.4, 0, 2.5, 2.6, L, col, { topColor: '#e8e8e8' });
+    if (type === 'bus') {
+      root.add(merged((b, gl) => {
+        // red city bus with a cream band and a lit destination board
+        prism(b, [[-5, 0.45], [5, 0.45], [5.05, 2.9], [4.85, 3.15], [-4.9, 3.15], [-5, 2.95]], 1.25, '#c0392b');
+        b.box(0, 1.0, 0, 2.53, 0.35, 10.02, '#efe6d2');
         for (let i = -4; i <= 3; i++) {
-          b.box(-1.26, 1.6, i * 1.1, 0.03, 0.9, 0.9, '#a9cce3');
-          b.box(1.26, 1.6, i * 1.1, 0.03, 0.9, 0.9, '#a9cce3');
+          if (i === 3) continue;
+          for (const x of [-1.27, 1.27]) b.box(x, 1.65, i * 1.1 + 0.2, 0.03, 0.95, 0.95, '#2b3a4a');
         }
-        b.box(0, 1.5, L / 2 + 0.01, 2.2, 1.2, 0.03, '#a9cce3');
-        b.box(0, 0.4, 0, 2.52, 0.4, L + 0.02, '#f2f2f2');
-      } else {
-        b.box(0, 0.4, 2.6, 2.4, 2.1, 2.0, '#f39c12');
-        b.box(0, 0.6, -1.0, 2.5, 2.4, 5.2, col);
-        b.box(0, 1.6, 3.61, 2.0, 0.8, 0.03, '#a9cce3');
-      }
-      gl.box(-0.9, 0.8, L / 2 + 0.02, 0.35, 0.2, 0.04, '#fff7d6');
-      gl.box(0.9, 0.8, L / 2 + 0.02, 0.35, 0.2, 0.04, '#fff7d6');
-    }));
+        b.box(1.27, 0.5, 3.9, 0.04, 2.2, 1.0, '#3a3a3a'); // door
+        b.box(0, 1.5, 5.03, 2.2, 1.25, 0.04, '#2b3a4a');
+        b.box(0, 0.35, 5.05, 2.4, 0.3, 0.1, '#3a3a3a');
+        b.box(0, 0.35, -5.05, 2.4, 0.3, 0.1, '#3a3a3a');
+        gl.box(0, 2.82, 5.06, 1.6, 0.28, 0.03, '#ffb24a');
+        gl.box(-0.9, 0.8, 5.04, 0.3, 0.2, 0.04, '#fff7d6');
+        gl.box(0.9, 0.8, 5.04, 0.3, 0.2, 0.04, '#fff7d6');
+      }));
+    } else {
+      const cab = ['#f39c12', '#2471a3', '#c0392b', '#16a085'][Math.abs([...c].reduce((h, ch) => h * 31 + ch.charCodeAt(0), 3)) % 4];
+      root.add(merged((b, gl) => {
+        // painted lorry: rounded cab, high wooden sides, a tarp over the load
+        prism(b, [[1.75, 0.5], [3.7, 0.5], [3.75, 1.4], [3.55, 2.55], [1.75, 2.6]], 1.2, cab);
+        b.box(0, 2.6, 2.75, 2.42, 0.35, 1.9, '#f1c40f');
+        b.box(0, 1.55, 3.69, 1.9, 0.75, 0.04, '#2b3a4a');
+        b.box(0, 0.45, 3.78, 2.3, 0.35, 0.12, '#bdc3c7');
+        b.box(0, 0.5, -1.0, 2.45, 0.3, 5.3, '#3a2a1e'); // bed floor
+        const bands = ['#c0392b', '#f1c40f', '#27ae60', '#2471a3'];
+        for (let i = 0; i < 4; i++) {
+          for (const x of [-1.2, 1.2]) b.box(x, 0.8 + i * 0.45, -1.0, 0.06, 0.45, 5.3, bands[i]);
+          b.box(0, 0.8 + i * 0.45, -3.62, 2.46, 0.45, 0.06, bands[(i + 2) % 4]);
+        }
+        b.box(0, 2.6, -1.0, 2.2, 0.5, 4.8, '#2e6fb5'); // tarp
+        b.box(0, 3.1, -1.0, 1.6, 0.25, 4.6, '#2e6fb5');
+        for (const x of [-0.9, 0.9]) b.box(x, 0.25, -3.5, 0.5, 0.45, 0.04, '#1b1b1b'); // mud flaps
+        gl.box(-0.9, 0.85, 3.8, 0.3, 0.2, 0.04, '#fff7d6');
+        gl.box(0.9, 0.85, 3.8, 0.3, 0.2, 0.04, '#fff7d6');
+        gl.box(-1.0, 0.75, -3.66, 0.2, 0.15, 0.03, '#ff2b2b');
+        gl.box(1.0, 0.75, -3.66, 0.2, 0.15, 0.03, '#ff2b2b');
+      }));
+      // the painted board on the back
+      const back = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 1.3), truckBackMat());
+      back.position.set(0, 1.5, -3.66);
+      back.rotation.y = Math.PI;
+      root.add(back);
+    }
     const wz = L / 2 - 1.4;
     wheels.push(wheel(0.5, 0.3, -1.15, 0.5, wz), wheel(0.5, 0.3, 1.15, 0.5, wz), wheel(0.5, 0.3, -1.15, 0.5, -wz), wheel(0.5, 0.3, 1.15, 0.5, -wz));
   }

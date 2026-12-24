@@ -208,6 +208,8 @@ body.touch #center-msg { font-size: 32px; }
 .btn:active { transform: translate(2px, 2px); box-shadow: none; }
 .btn.alt { background: var(--coal3); color: var(--ink); }
 .btn:disabled { opacity: 0.45; }
+input[type='range'], input[type='checkbox'] { accent-color: var(--yellow); }
+input[type='range'] { width: 150px; }
 select { padding: 6px 8px; border-radius: 4px; border: 2px solid var(--edge); background: #0d101a; color: var(--ink); font: 600 14px var(--body); }
 .map-card { width: min(920px, 96vw); max-height: 96vh; display: flex; flex-direction: column; background: var(--coal); border-radius: 8px; border: 2px solid var(--edge); box-shadow: 6px 6px 0 var(--edge); overflow: hidden; }
 .map-card .phone-head::after { display: none; }

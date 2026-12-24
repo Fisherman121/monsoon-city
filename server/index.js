@@ -15,6 +15,9 @@ import { newBall, stepBall, kickBall } from '../shared/ball.js';
 import { Store } from './store.js';
 
 const PORT = Number(process.env.PORT || 8080);
+// tests can shorten round times and pick the round type
+const RT = Number(process.env.ROUND_SCALE || 1);
+const FORCE_ROUND = process.env.ROUND_FORCE || '';
 const TICK_MS = 100;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(__dirname, '..', 'dist');
@@ -65,7 +68,7 @@ function makeWorld() {
   const w = {
     name: worlds.length === 0 ? 'Monsoon City' : `Monsoon City ${worlds.length + 1}`,
     players: new Map(),
-    round: { id: 0, phase: 'idle', next: Date.now() + 40_000 },
+    round: { id: 0, phase: 'idle', next: Date.now() + 40_000 * RT },
     ball: newBall(),
     score: [0, 0],
     ballFreeze: 0,
@@ -275,6 +278,7 @@ function handle(p, m) {
     case 'rcp':
     case 'rpick':
     case 'rdrop':
+    case 'rgrab':
       if (w) roundAction(w, p, m);
       break;
     default:
@@ -317,10 +321,10 @@ function startRound(w) {
   if (wx.kind === 'storm' && wx.flood > 0.3) types = ['flood'];
   // avoid repeating the last type
   if (types.length > 1) types = types.filter((t) => t !== w.lastType);
-  const type = types[Math.floor(Math.random() * types.length)];
+  const type = ROUND_TYPES[FORCE_ROUND] ? FORCE_ROUND : types[Math.floor(Math.random() * types.length)];
   w.lastType = type;
   const c = centroid(w);
-  const r = { id: (w.round.id || 0) + 1, type, phase: 'announce', ends: now + ROUND_TIMES.announce * 1000, scores: {}, names: {} };
+  const r = { id: (w.round.id || 0) + 1, type, phase: 'announce', ends: now + ROUND_TIMES.announce * 1000 * RT, scores: {}, names: {} };
   if (type === 'chor') r.thief = randomPlayer(w);
   if (type === 'parcel') r.pos = landRoadPointNear(c, 60, 250);
   if (type === 'treasure') {
@@ -342,6 +346,15 @@ function startRound(w) {
     r.raceName = best.name;
     r.prog = {};
     r.finish = [];
+  }
+  if (type === 'mango') {
+    // scattered just off the streets around where everyone is
+    r.items = [];
+    for (let i = 0; i < 28; i++) {
+      const q = landRoadPointNear(c, 25, 420);
+      const x = q.x + (Math.random() - 0.5) * 6, z = q.z + (Math.random() - 0.5) * 6;
+      r.items.push({ id: i, x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 });
+    }
   }
   if (type === 'flood') {
     const spots = [...FLOOD_SPOTS].sort(() => Math.random() - 0.5).slice(0, 16);
@@ -371,6 +384,7 @@ function roundView(w) {
     v.cps = r.cps;
     v.prog = r.prog;
   }
+  if (r.type === 'mango') v.items = r.items;
   if (r.type === 'flood') {
     v.people = r.people;
     v.carry = r.carry;
@@ -426,6 +440,16 @@ function roundAction(w, p, m) {
     r.scores[p.id] = 1;
     broadcast(w, { t: 'rmsg', m: `${p.name} found the treasure!`, kind: 'good' });
     r.ends = now + 500;
+  } else if (r.type === 'mango' && m.t === 'rgrab') {
+    const idx = r.items.findIndex((q) => q.id === m.id);
+    if (idx < 0 || !near(p, r.items[idx], 8)) return;
+    r.items.splice(idx, 1);
+    r.scores[p.id] = (r.scores[p.id] || 0) + 1;
+    if (!r.items.length) {
+      broadcast(w, { t: 'rmsg', m: 'Every mango has been picked!', kind: 'good' });
+      r.ends = Math.min(r.ends, now + 2000);
+    }
+    broadcast(w, { t: 'round', r: roundView(w) });
   } else if (r.type === 'flood' && m.t === 'rpick') {
     if (r.carry[p.id] !== undefined) return;
     const idx = r.people.findIndex((q) => q.id === m.id);
@@ -457,7 +481,7 @@ function finishRound(w) {
   res.sort((a, b) => b.score - a.score);
   r.results = res.filter((x) => x.score > 0).slice(0, 10);
   r.phase = 'results';
-  r.ends = Date.now() + ROUND_TIMES.results * 1000;
+  r.ends = Date.now() + ROUND_TIMES.results * 1000 * RT;
   // rewards
   const rewards = [[220, 1500], [150, 1000], [100, 700]];
   res.forEach((x, i) => {
@@ -480,7 +504,7 @@ function roundTick(w, dt) {
   }
   if (r.phase === 'announce' && now >= r.ends) {
     r.phase = 'live';
-    r.ends = now + ROUND_TIMES.live * 1000;
+    r.ends = now + ROUND_TIMES.live * 1000 * RT;
     if (r.type === 'chor' && (!r.thief || !w.players.has(r.thief))) r.thief = randomPlayer(w);
     broadcast(w, { t: 'round', r: roundView(w) });
     return;
@@ -503,7 +527,7 @@ function roundTick(w, dt) {
     return;
   }
   if (r.phase === 'results' && now >= r.ends) {
-    w.round = { id: r.id, phase: 'idle', next: now + ROUND_TIMES.gap * 1000 };
+    w.round = { id: r.id, phase: 'idle', next: now + ROUND_TIMES.gap * 1000 * RT };
     broadcast(w, { t: 'round', r: roundView(w) });
   }
 }

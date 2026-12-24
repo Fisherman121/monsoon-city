@@ -963,9 +963,56 @@ export class Activities {
     else if (m.t === 'rmsg') g.ui.toast(m.m, m.kind || '', 3500);
   }
 
+  // the fallen mangoes of a Mango Rush, kept in step with the server's list
+  syncMangoes(items) {
+    const g = this.game;
+    if (!this.mangoes) this.mangoes = new Map();
+    const keep = new Set();
+    if (items) {
+      if (!this.mangoProto) {
+        const geo = new THREE.SphereGeometry(0.32, 10, 8);
+        geo.scale(0.85, 1.12, 0.85);
+        const fruit = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: '#f7a21b', emissive: '#7a3d00', emissiveIntensity: 0.35 }));
+        const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.32), new THREE.MeshLambertMaterial({ color: '#3f8f3a' }));
+        leaf.position.set(0.08, 0.36, 0.1);
+        leaf.rotation.x = 0.5;
+        const glow = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.75, 20), new THREE.MeshBasicMaterial({ color: '#ffc928', transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }));
+        glow.rotation.x = -Math.PI / 2;
+        glow.position.y = -0.55;
+        const grp = new THREE.Group();
+        grp.add(fruit, leaf, glow);
+        this.mangoProto = grp;
+      }
+      for (const it of items) {
+        if (this.grabbed && this.grabbed.has(it.id)) continue;
+        keep.add(it.id);
+        if (!this.mangoes.has(it.id)) {
+          const m = this.mangoProto.clone();
+          m.scale.setScalar(1.5);
+          m.position.set(it.x, groundHeight(it.x, it.z) + 0.6, it.z);
+          m.userData.y = m.position.y;
+          g.scene.add(m);
+          this.mangoes.set(it.id, m);
+        }
+      }
+    }
+    for (const [id, m] of this.mangoes) if (!keep.has(id)) {
+      g.scene.remove(m);
+      this.mangoes.delete(id);
+    }
+    const tt = performance.now() / 1000;
+    for (const m of this.mangoes.values()) {
+      m.rotation.y = tt * 1.6;
+      m.position.y = m.userData.y + Math.sin(tt * 2.4 + m.position.x) * 0.12;
+    }
+  }
+
   updateRound(dt) {
     const g = this.game;
     const r = this.round;
+    const mangoLive = r && r.type === 'mango' && r.phase === 'live';
+    if (!mangoLive) this.grabbed = null;
+    this.syncMangoes(mangoLive ? r.items || [] : null);
     if (!r || r.phase === 'idle') return;
     const now = g.now();
     const left = Math.max(0, (r.ends - now) / 1000);
@@ -1045,6 +1092,30 @@ export class Activities {
         if (exact && Math.hypot(r.pos.x - p.x, r.pos.z - p.z) < 6 && (!this.tagCd || now > this.tagCd)) {
           g.net.send({ t: 'rclaim' });
           this.tagCd = now + 800;
+        }
+      }
+    } else if (r.type === 'mango') {
+      const items = (r.items || []).filter((q) => !this.grabbed || !this.grabbed.has(q.id));
+      text = items.length ? `${items.length} mangoes left. Run or ride over them to grab.` : 'All picked!';
+      let nearest = null, nd = Infinity;
+      for (const s of items) {
+        const d = Math.hypot(s.x - p.x, s.z - p.z);
+        if (d < nd) {
+          nd = d;
+          nearest = s;
+        }
+        g.ui.markers.push({ x: s.x, z: s.z, color: '#f7a21b', kind: 'round', r: 3.5 });
+      }
+      this.clearAllBeacons('round');
+      if (nearest) {
+        if (nd > 25) this.beacon('round', nearest.x, nearest.z, '#f7a21b', null, 40);
+        const reach = g.driving ? 4.5 : 2.6;
+        if (nd < reach) {
+          g.net.send({ t: 'rgrab', id: nearest.id });
+          if (!this.grabbed) this.grabbed = new Set();
+          this.grabbed.add(nearest.id);
+          g.sound.play('pickup');
+          if (g.effects) g.effects.splash(nearest.x, support(nearest.x, nearest.z, 500) + 0.5, nearest.z, 6);
         }
       }
     } else if (r.type === 'flood') {

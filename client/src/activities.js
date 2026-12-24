@@ -31,6 +31,7 @@ const DAILY_POOL = [
   { id: 'explore', text: 'Discover 6 new areas', goal: 6 },
   { id: 'wave', text: 'Wave at another player', goal: 1 },
   { id: 'fish', text: 'Catch 3 fish', goal: 3 },
+  { id: 'cricket', text: 'Score 12 runs at gully cricket', goal: 12 },
   { id: 'goal', text: 'Score a goal on Lal Maidan', goal: 1 },
   { id: 'talk', text: 'Chat with 3 people around town', goal: 3 },
   { id: 'dog', text: 'Make friends with a street dog', goal: 1 },
@@ -1141,7 +1142,7 @@ export class Activities {
     const me = g.net.id;
     const p = g.focus;
     if (r.phase === 'announce') {
-      if (!this.job) g.ui.objective({ title: `Next: ${def.name}`, text: def.desc, time: left });
+      if (!this.job && !(g.life && g.life.batting)) g.ui.objective({ title: `Next: ${def.name}`, text: def.desc, time: left });
       return;
     }
     if (r.phase !== 'live') return;
@@ -1272,7 +1273,7 @@ export class Activities {
         }
       }
     }
-    if (!this.job) g.ui.objective({ title: `${def.name} · your score ${score}`, text, time: left });
+    if (!this.job && !(g.life && g.life.batting)) g.ui.objective({ title: `${def.name} · your score ${score}`, text, time: left });
   }
 
   // ------------------------------------------------------------ per frame
@@ -1309,7 +1310,7 @@ export class Activities {
     else if (g.driving) g.save.stats.distance += Math.abs(g.driving.veh.speed) * dt;
     if (!this.job && (!this.round || this.round.phase === 'idle' || this.round.phase === 'results')) {
       const tut = this.tutorial();
-      g.ui.objective(tut || (g.stories && g.stories.objective()));
+      g.ui.objective((g.life && g.life.battingObjective()) || tut || (g.stories && g.stories.objective()));
     }
     // drift and air for challenges
     if (g.driving) {

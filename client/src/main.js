@@ -578,12 +578,29 @@ class Game {
       this.sound.engine(ent.veh, dt);
     } else {
       const w = this.walker;
-      w.update(dt, inp, this.cam.yaw, water, this.walkObstacles());
+      // batting at gully cricket: stand at the crease, Jump or Use swings
+      const bat = this.life.batting;
+      if (bat) {
+        const mv = Math.hypot(inp.move.x, inp.move.y);
+        if (mv > 0.6) bat.leaveT = (bat.leaveT || 0) + dt;
+        else bat.leaveT = 0;
+        if (bat.leaveT > 0.35) this.life.endBatting();
+      }
+      if (this.life.batting) {
+        const cr = this.life.crease();
+        w.pos.x = cr.x;
+        w.pos.z = cr.z;
+        w.vel.x = w.vel.z = 0;
+        w.yaw = cr.yaw;
+        if (act.jump || act.enter) this.life.swing();
+        w.update(dt, { move: { x: 0, y: 0 }, act: {}, sprint: false }, this.cam.yaw, water, this.walkObstacles());
+        w.yaw = cr.yaw;
+      } else w.update(dt, inp, this.cam.yaw, water, this.walkObstacles());
       this.person.position.set(w.pos.x, w.pos.y, w.pos.z);
       this.person.rotation.y = w.yaw;
       const umb = this.person.userData.umbrella;
       if (umb) {
-        umb.visible = w.gliding || (weather.rain > 0.2 && w.mode === 'walk' && w.pose !== 'run');
+        umb.visible = w.gliding || (weather.rain > 0.2 && w.mode === 'walk' && w.pose !== 'run' && !this.life.batting);
         umb.position.y = w.gliding ? 0.75 : 0;
         umb.scale.setScalar(w.gliding ? 1.8 : 1);
       }
@@ -591,6 +608,33 @@ class Game {
       if (this.emoteT > 0 && this.emoteKind !== 'wave' && (w.speed > 0.6 || w.mode !== 'walk' || this.input.jumpHeld)) this.emoteT = 0;
       animatePerson(this.person, this.emoteT > 0 ? this.emoteKind : w.pose, w.speed, dt);
       if (this.emoteT > 0) this.emoteT -= dt;
+      // a cricket bat in hand while batting
+      const u0 = this.person.userData;
+      if (this.life.batting && !this.batMesh) {
+        const bm = new THREE.Group();
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.55, 0.05), new THREE.MeshLambertMaterial({ color: '#e3c58f' }));
+        blade.position.y = -0.95;
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.25, 0.04), new THREE.MeshLambertMaterial({ color: '#2b2f38' }));
+        handle.position.y = -0.58;
+        bm.add(blade, handle);
+        this.batMesh = bm;
+      }
+      if (this.batMesh) {
+        const want = !!this.life.batting;
+        if (want && this.batMesh.parent !== u0.armR) u0.armR.add(this.batMesh);
+        if (!want && this.batMesh.parent) this.batMesh.parent.remove(this.batMesh);
+      }
+      if (this.life.batting) {
+        // bat held ready, then a big swing
+        const b = this.life.batting;
+        const u = this.person.userData;
+        b.swingT = Math.max(0, (b.swingT || 0) - dt);
+        const k = b.swingT > 0 ? 1 - b.swingT / 0.35 : 0;
+        u.armR.rotation.x = b.swingT > 0 ? -2.4 + k * 3.2 : -0.9;
+        u.armL.rotation.x = u.armR.rotation.x;
+        u.armR.rotation.z = u.armL.rotation.z = 0;
+        u.body.rotation.y = b.swingT > 0 ? 0.8 - k * 1.8 : 0.5;
+      }
       if (w.jumped && w.vel.y > 6) {
         this.sound.play('jump');
         w.jumped = false;
@@ -606,8 +650,8 @@ class Game {
       this.shadow.position.set(w.pos.x, support(w.pos.x, w.pos.z, w.pos.y + 0.2) + 0.05, w.pos.z);
       this.shadow.visible = w.mode !== 'swim';
       // interactions
-      const near = this.nearestVehicle();
-      const interact = this.activities.nearbyInteraction();
+      const near = this.life.batting ? null : this.nearestVehicle();
+      const interact = this.life.batting ? null : this.activities.nearbyInteraction();
       let promptText = '';
       if (interact) promptText = interact.label;
       else if (near) promptText = `Get in ${VEHICLES[near.type].name}`;
@@ -620,7 +664,7 @@ class Game {
       else if (remoteSeat) setButton(eb, 'ride', 'Ride');
       else setButton(eb, 'enter', 'Get in');
       if (eb) eb.classList.toggle('idle', !interact && !near && !remoteSeat);
-      if (act.enter) {
+      if (act.enter && !this.life.batting) {
         if (interact) interact.use();
         else if (near) this.enterVehicle(near);
         else if (remoteSeat) this.net.requestSeat(remoteSeat);

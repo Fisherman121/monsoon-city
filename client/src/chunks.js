@@ -433,6 +433,22 @@ export class ChunkManager {
     for (const t of data.trees) treeModel(B.plain, t);
     for (const p of data.props) propModel(B, p, this);
     for (const st of STUNTS) if (chunkOf(st.x) === cx && chunkOf(st.z) === cz) rampModel(B.plain, st);
+    if (chunkInfo(cx, cz).type === 'market') {
+      // strings of festival lights between the lamps round the banyan
+      const mx = chunkMin(cx) + 64, mz = chunkMin(cz) + 64;
+      const corners = [[-14, -14], [14, -14], [14, 14], [-14, 14]];
+      const cols = ['#ff4d4d', '#ffd23f', '#3ddc97', '#4dabff', '#ff7ae0'];
+      for (let i = 0; i < 4; i++) {
+        const [ax, az] = corners[i], [bx, bz] = corners[(i + 1) % 4];
+        const y0 = terrainHeight(mx + ax, mz + az) + 5.2;
+        for (let k = 1; k < 18; k++) {
+          const u = k / 18;
+          const sag = Math.sin(u * Math.PI) * 1.3;
+          B.glow.box(mx + ax + (bx - ax) * u, y0 - sag, mz + az + (bz - az) * u, 0.18, 0.18, 0.18, cols[k % cols.length]);
+          if (k % 2) B.plain.box(mx + ax + (bx - ax) * u, y0 - sag + 0.15, mz + az + (bz - az) * u, 0.03, 0.06, 0.03, '#333');
+        }
+      }
+    }
     infrastructure(B, cx, cz);
 
     const dyn = [];

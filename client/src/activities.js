@@ -183,6 +183,8 @@ export class Activities {
     if (sto) return sto;
     const lf = g.life && g.life.interaction(p);
     if (lf) return lf;
+    const hk = g.traffic && g.traffic.interaction(p);
+    if (hk) return hk;
     // buildings close by
     const cx = chunkOf(p.x), cz = chunkOf(p.z);
     let best = null, bd = 3.2;

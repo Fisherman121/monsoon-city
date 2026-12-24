@@ -6,6 +6,30 @@ import {
 } from '../../shared/world.js';
 import { makeVehicle, makePerson, animatePerson, PAINTS, SKIN_TONES, HAIR } from './models.js';
 import { wrapAngle, support } from './physics.js';
+import { Builder } from './geom.js';
+
+// a hawker's hand cart: wooden bed on four small wheels, goods, an umbrella
+const CART_GOODS = [['#f7a21b', '#2f9e44', '#e03131'], ['#ffd43b', '#f08c00', '#fab005'], ['#ffffff', '#ffe8cc', '#d9480f']];
+const cartMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+const cartGeos = [];
+function cartMesh(i) {
+  if (!cartGeos[i]) {
+    const b = new Builder(false);
+    b.box(0, 0.78, 0, 0.95, 0.08, 1.4, '#8b5a2b');
+    b.box(0, 0.86, 0.69, 0.95, 0.14, 0.04, '#6b4423');
+    b.box(0, 0.86, -0.69, 0.95, 0.14, 0.04, '#6b4423');
+    for (const [x, z] of [[-0.45, 0.5], [0.45, 0.5], [-0.45, -0.5], [0.45, -0.5]]) b.box(x, 0.18, z, 0.06, 0.36, 0.36, '#222');
+    b.box(0, 0.5, 0, 0.06, 0.6, 0.06, '#6b4423');
+    const g = CART_GOODS[i];
+    for (let k = 0; k < 6; k++) b.box(-0.28 + (k % 3) * 0.28, 0.92, -0.35 + Math.floor(k / 3) * 0.6, 0.24, 0.14, 0.4, g[k % 3]);
+    b.box(0, 1.6, 0, 0.04, 1.5, 0.04, '#333');
+    b.cyl(0, 2.35, 0, 0.95, 0.3, ['#e03131', '#1971c2', '#2f9e44'][i], 8, 0);
+    cartGeos[i] = b.build();
+  }
+  const m = new THREE.Mesh(cartGeos[i], cartMat);
+  m.position.z = 1.05;
+  return m;
+}
 
 const TYPES = ['hatch', 'hatch', 'auto', 'auto', 'scooter', 'hatch', 'bus', 'truck', 'scooter', 'taxi'];
 const LEN = { hatch: 3.8, auto: 2.7, scooter: 1.9, bus: 10, truck: 7.5, taxi: 3.8 };
@@ -257,9 +281,9 @@ export class Traffic {
       }
       // meeting someone coming the other way: stop for a chat, or wave
       p.meetCd = (p.meetCd || 0) - dt;
-      if (!p.chat && p.meetCd <= 0 && d < 90) {
+      if (!p.chat && !p.cart && p.meetCd <= 0 && d < 90) {
         for (const o of this.peds) {
-          if (o === p || o.chat || o.down > 0 || o.axis !== p.axis || o.k !== p.k || Math.sign(o.side) !== Math.sign(p.side)) continue;
+          if (o === p || o.chat || o.cart || o.down > 0 || o.axis !== p.axis || o.k !== p.k || Math.sign(o.side) !== Math.sign(p.side)) continue;
           const gap = (o.along - p.along) * p.dir;
           if (gap > 0.6 && gap < 1.8 && o.dir !== p.dir) {
             p.meetCd = o.meetCd = 25;
@@ -290,7 +314,9 @@ export class Traffic {
           continue;
         }
       }
-      const sp = p.flee > 0 ? 5.5 : p.speed * (weather.rain > 0.6 ? 1.6 : 1);
+      let sp = p.flee > 0 ? 5.5 : p.speed * (weather.rain > 0.6 ? 1.6 : 1);
+      if (p.cart) sp = p.stopT > 0 ? 0 : p.flee > 0 ? 2 : p.speed;
+      if (p.stopT > 0) p.stopT -= dt;
       if (p.flee > 0) p.flee -= dt;
       p.along += p.dir * sp * dt;
       const at = lineCoord(p.k);
@@ -314,8 +340,32 @@ export class Traffic {
       const umb = p.mesh.userData.umbrella;
       if (umb) umb.visible = weather.rain > 0.15;
       if (p.waveT > 0) p.waveT -= dt;
-      if (d < 60) animatePerson(p.mesh, p.waveT > 0 ? 'wave' : sp > 2.4 ? 'run' : 'walk', sp, dt);
+      if (d < 60) {
+        animatePerson(p.mesh, p.waveT > 0 && !p.cart ? 'wave' : sp === 0 ? 'idle' : sp > 2.4 ? 'run' : 'walk', sp, dt);
+        if (p.cart) {
+          // both hands on the cart's handle
+          p.mesh.userData.armL.rotation.x = -1.25;
+          p.mesh.userData.armR.rotation.x = -1.25;
+        }
+      }
     }
+  }
+
+  // buying from a hawker's cart
+  interaction(pos) {
+    if (this.game.driving) return null;
+    for (const p of this.peds) {
+      if (!p.cart || p.down > 0) continue;
+      const fx = Math.sin(p.mesh.rotation.y), fz = Math.cos(p.mesh.rotation.y);
+      const cx = p.x + fx * 1.05, cz = p.z + fz * 1.05;
+      if (Math.hypot(cx - pos.x, cz - pos.z) < 2.6 || Math.hypot(p.x - pos.x, p.z - pos.z) < 1.8) {
+        return { label: 'Buy from the hawker\'s cart', use: () => {
+          p.stopT = 6;
+          this.game.activities.snack('Hawker cart');
+        } };
+      }
+    }
+    return null;
   }
 
   decide(c, j) {
@@ -375,13 +425,16 @@ export class Traffic {
       umbrella: ['#1b1b1b', '#c0392b', '#2471a3', '#8e44ad'][Math.floor(Math.random() * 4)],
       simple: true,
     });
+    // now and then, a hawker pushing a cart
+    const cart = rain < 0.4 && Math.random() < 0.12;
+    if (cart) mesh.add(cartMesh(Math.floor(Math.random() * 3)));
     this.game.scene.add(mesh);
     // start at the real spot (a ped at 0,0 would be culled as far away at once)
     const at = lineCoord(spot.k);
     const x = spot.axis === 'v' ? at + side : spot.along;
     const z = spot.axis === 'v' ? spot.along : at + side;
     mesh.position.set(x, groundHeight(x, z), z);
-    this.peds.push({ mesh, axis: spot.axis, k: spot.k, side, along: spot.along, dir: Math.random() < 0.5 ? 1 : -1, speed: 1.1 + Math.random() * 0.6, x, y: groundHeight(x, z), z, down: 0, flee: 0, turnCd: 0 });
+    this.peds.push({ mesh, axis: spot.axis, k: spot.k, side, along: spot.along, dir: Math.random() < 0.5 ? 1 : -1, speed: cart ? 0.7 : 1.1 + Math.random() * 0.6, x, y: groundHeight(x, z), z, down: 0, flee: 0, turnCd: 0, cart });
     void rain;
   }
 

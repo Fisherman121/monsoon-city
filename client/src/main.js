@@ -272,9 +272,11 @@ class Game {
     const v = new Vehicle(type, x, z, yaw);
     const ground = support(x, z, groundHeight(x, z) + 1);
     v.pos.y = VEHICLES[type].boat ? Math.max(ground, this.env.state.water - 0.15) : ground;
-    const mesh = makeVehicle(type, paint);
+    // parked vehicles are drawn cheaply (wheels baked in) until someone gets in
+    const flat = (opts.kind || 'parked') === 'parked';
+    const mesh = makeVehicle(type, paint, { flat });
     this.scene.add(mesh);
-    const ent = { veh: v, mesh, type, paint, kind: opts.kind || 'parked', id: opts.id || 'v' + Math.random().toString(36).slice(2, 8), key: opts.key, shadow: this.makeShadow(Math.max(2, VEHICLES[type].len * 1.2)) };
+    const ent = { flat, veh: v, mesh, type, paint, kind: opts.kind || 'parked', id: opts.id || 'v' + Math.random().toString(36).slice(2, 8), key: opts.key, shadow: this.makeShadow(Math.max(2, VEHICLES[type].len * 1.2)) };
     this.vehicles.push(ent);
     this.syncVehicleMesh(ent, 0);
     return ent;
@@ -385,6 +387,16 @@ class Game {
   }
 
   enterVehicle(ent) {
+    if (ent.flat) {
+      // swap in the full model with turning wheels
+      const full = makeVehicle(ent.type, ent.paint);
+      this.scene.remove(ent.mesh);
+      ent.mesh.traverse((o) => o.geometry && !o.geometry.userData.shared && o.geometry.dispose());
+      ent.mesh = full;
+      ent.flat = false;
+      this.scene.add(full);
+      this.syncVehicleMesh(ent, 0);
+    }
     this.driving = ent;
     if (ent.kind === 'parked') {
       ent.kind = 'world';

@@ -288,11 +288,12 @@ export class Traffic {
       p.z = z;
       p.y = support(x, z, p.y + 0.5);
       p.mesh.position.set(x, p.y, z);
+      p.mesh.visible = d < 130;
       p.mesh.rotation.y = p.axis === 'v' ? (p.dir > 0 ? 0 : Math.PI) : p.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
       const umb = p.mesh.userData.umbrella;
       if (umb) umb.visible = weather.rain > 0.15;
       if (p.waveT > 0) p.waveT -= dt;
-      if (d < 90) animatePerson(p.mesh, p.waveT > 0 ? 'wave' : sp > 2.4 ? 'run' : 'walk', sp, dt);
+      if (d < 60) animatePerson(p.mesh, p.waveT > 0 ? 'wave' : sp > 2.4 ? 'run' : 'walk', sp, dt);
     }
   }
 
@@ -351,6 +352,7 @@ export class Traffic {
       skin: SKIN_TONES[Math.floor(Math.random() * SKIN_TONES.length)],
       hair: HAIR[Math.floor(Math.random() * HAIR.length)],
       umbrella: ['#1b1b1b', '#c0392b', '#2471a3', '#8e44ad'][Math.floor(Math.random() * 4)],
+      simple: true,
     });
     this.game.scene.add(mesh);
     // start at the real spot (a ped at 0,0 would be culled as far away at once)

@@ -1,6 +1,7 @@
 // Low-poly people and vehicles, built from boxes so they stay cheap.
 import * as THREE from 'three';
 import { Builder } from './geom.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const matCache = new Map();
 function lambert(color) {
@@ -96,8 +97,17 @@ export function makePerson(opts = {}) {
     hip.userData.knee = new THREE.Group();
     return hip;
   };
-  const legL = still ? dummyLeg() : legPart(-0.12);
-  const legR = still ? dummyLeg() : legPart(0.12);
+  // background walkers: one mesh per leg, no knee (five draw calls)
+  const simpleLeg = (x) => {
+    const hip = limb(`L${pants}`, (b) => {
+      b.box(0, -0.86, 0, 0.17, 0.86, 0.17, pants);
+      b.box(0, -0.93, 0.05, 0.18, 0.1, 0.28, '#222');
+    }, x, 0.9);
+    hip.userData.knee = new THREE.Group();
+    return hip;
+  };
+  const legL = still ? dummyLeg() : opts.simple ? simpleLeg(-0.12) : legPart(-0.12);
+  const legR = still ? dummyLeg() : opts.simple ? simpleLeg(0.12) : legPart(0.12);
   const head = null;
   let umbrella = null;
   if (opts.umbrella) {
@@ -211,18 +221,41 @@ export const VEHICLES = {
 };
 export const VEHICLE_ORDER = ['bicycle', 'scooter', 'auto', 'hatch', 'bike', 'jeep', 'boat', 'sports'];
 
+// One mesh per wheel (tyre, hub and a spoke so you can see it turn),
+// built once per size and shared.
+const wheelGeos = new Map();
+function wheelGeo(r, w) {
+  const key = r + ':' + w;
+  let g = wheelGeos.get(key);
+  if (g) return g;
+  const paint = (geo, hex) => {
+    const c = new THREE.Color(hex);
+    const n = geo.attributes.position.count;
+    const arr = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      arr[i * 3] = c.r;
+      arr[i * 3 + 1] = c.g;
+      arr[i * 3 + 2] = c.b;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    return geo;
+  };
+  const tyre = paint(new THREE.CylinderGeometry(r, r, w, 10).rotateZ(Math.PI / 2).toNonIndexed(), '#1d1d1d');
+  const hub = paint(new THREE.CylinderGeometry(r * 0.5, r * 0.5, w + 0.02, 8).rotateZ(Math.PI / 2).toNonIndexed(), '#b0b0b0');
+  const spoke = paint(new THREE.BoxGeometry(w + 0.03, r * 1.5, r * 0.18).toNonIndexed(), '#8a8a8a');
+  g = mergeGeometries([tyre, hub, spoke]);
+  g.userData.shared = true;
+  wheelGeos.set(key, g);
+  return g;
+}
+
 function wheel(r, w, x, y, z) {
-  const g = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 10), lambert('#1d1d1d'));
-  g.rotation.z = Math.PI / 2;
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.5, r * 0.5, w + 0.02, 8), lambert('#b0b0b0'));
-  hub.rotation.z = Math.PI / 2;
-  // a spoke so you can see the wheel turn
-  const spoke = new THREE.Mesh(new THREE.BoxGeometry(w + 0.03, r * 1.5, r * 0.18), lambert('#8a8a8a'));
   // the group sits at the axle, so spinning it turns the wheel in place
   const grp = new THREE.Group();
   grp.position.set(x, y, z);
   grp.rotation.order = 'YXZ';
-  grp.add(g, hub, spoke);
+  grp.add(new THREE.Mesh(wheelGeo(r, w), vcMat));
+  grp.userData = { r, w };
   return grp;
 }
 
@@ -564,9 +597,8 @@ export function makeVehicle(type, color, opts = {}) {
     // replace the spinning wheels with boxes merged into one extra mesh
     const wb = new Builder(false);
     for (const w of wheels) {
-      const m = w.children[0];
-      const r = m.geometry.parameters.radiusTop;
-      const wd = m.geometry.parameters.height;
+      const r = w.userData.r;
+      const wd = w.userData.w;
       wb.box(w.position.x, w.position.y - r, w.position.z, wd, r * 2, r * 2, "#1d1d1d");
     }
     root.add(new THREE.Mesh(wb.build(), vcMat));

@@ -106,6 +106,16 @@ export class Sound {
     s.stop(t + dur + 0.1);
   }
 
+  // one footstep: a soft thud, a little scuff, a splash when it's wet
+  step(run, wet) {
+    if (!this.ok) return;
+    const v = run ? 1 : 0.6;
+    const f = 160 + Math.random() * 60;
+    this.burst(f, 0.07, 0.16 * v, 'lowpass');
+    this.burst(2200 + Math.random() * 800, 0.04, 0.025 * v, 'highpass', 0.01);
+    if (wet) this.burst(3200 + Math.random() * 1500, 0.09, 0.05 * v, 'bandpass', 0.015);
+  }
+
   play(name, amt = 1) {
     if (!this.ok) return;
     switch (name) {

@@ -30,6 +30,7 @@ import { Fireworks } from './fireworks.js';
 import { Crossings } from './crossings.js';
 import { SkyLife } from './skylife.js';
 import { Badges } from './badges.js';
+import { Police } from './police.js';
 import { setButton } from './icons.js';
 import { startTitleScene } from './titlescene.js';
 
@@ -234,6 +235,7 @@ class Game {
     this.crossings = new Crossings(this);
     this.skylife = new SkyLife(this);
     this.badges = new Badges(this);
+    this.police = new Police(this);
     this.activities.rebuildPerson();
     this.ui.money(s.money);
     this.setupPhone();
@@ -643,6 +645,7 @@ class Game {
     this.fireworks.update(dt, weather);
     this.skylife.update(dt, weather);
     this.badges.update(dt);
+    this.police.update(dt);
 
     // camera
     const f = this.focus;
@@ -700,6 +703,7 @@ class Game {
     }
     for (const o of this.net.obstacles()) list.push(o);
     for (const o of this.trains.obstacles()) list.push(o);
+    if (this.police) this.police.obstacles(list);
     return list;
   }
 

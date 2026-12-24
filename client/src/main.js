@@ -1,4 +1,5 @@
 // Monsoon City: boot, game loop, player and vehicles.
+import './compat.js';
 import * as THREE from 'three';
 import {
   SPAWN, HALF, NCH, chunkOf, chunkInfo, genChunk, groundHeight, nearestRoadPoint, roadAt, terrainHeight,

@@ -126,6 +126,15 @@ export class Traffic {
           return ahead > 0 && ahead < c.len / 2 + 9 + c.speed * 0.6 && side < 1.6 + r;
         };
         if (check(player.x, player.z, playerR) && Math.abs(player.y - c.y) < 3) blocked = true;
+        // and for other players walking or riding past
+        if (!blocked && this.game.net)
+          for (const o of this.game.net.players.values()) {
+            if (Math.abs(o.x - c.x) > 25 || Math.abs(o.z - c.z) > 25 || Math.abs(o.y - c.y) > 3) continue;
+            if (check(o.x, o.z, o.veh ? 1.5 : 0.6)) {
+              blocked = true;
+              break;
+            }
+          }
         if (!blocked && this.game.life)
           for (const cow of this.game.life.roadBlockers()) if (check(cow.x, cow.z, 0.9)) {
             blocked = true;

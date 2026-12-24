@@ -126,6 +126,18 @@ export class Traffic {
           return ahead > 0 && ahead < c.len / 2 + 9 + c.speed * 0.6 && side < 1.6 + r;
         };
         if (check(player.x, player.z, playerR) && Math.abs(player.y - c.y) < 3) blocked = true;
+        // level crossings with their gates down
+        if (!blocked && this.game.crossings)
+          for (const cr of this.game.crossings.blockers()) {
+            if ((cr.road === 'h') !== (Math.abs(fx) > 0.7)) continue;
+            const dx = cr.x - c.x, dz = cr.z - c.z;
+            const ahead = dx * fx + dz * fz;
+            const side = Math.abs(dx * fz - dz * fx);
+            if (ahead > 14 && ahead < 26 + c.len / 2 + c.speed * 0.5 && side < 7) {
+              blocked = true;
+              break;
+            }
+          }
         // and for other players walking or riding past
         if (!blocked && this.game.net)
           for (const o of this.game.net.players.values()) {

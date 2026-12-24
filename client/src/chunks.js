@@ -18,6 +18,21 @@ const GROUND_COLORS = {
   park: '#6e9d48', hills: '#5e8c43', village: '#c9b386', beachfront: '#8fa15e', sea: '#c5b289',
 };
 
+// Walls take the building's paint colour; windows (marked by half alpha in
+// the texture) keep their own colours so dark walls don't get black windows.
+function facadeMaterial(facade) {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, map: facade.map, emissiveMap: facade.emissive, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0 });
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <color_fragment>',
+      `float wallMask = step(0.75, sampledDiffuseColor.a);
+      diffuseColor.a = 1.0;
+      diffuseColor.rgb *= mix(vec3(1.0), vColor, wallMask);`,
+    );
+  };
+  return m;
+}
+
 export class ChunkManager {
   constructor(scene, quality) {
     this.scene = scene;
@@ -31,7 +46,7 @@ export class ChunkManager {
     this.mats = {
       ground: null,
       plain: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
-      facade: new THREE.MeshLambertMaterial({ vertexColors: true, map: facade.map, emissiveMap: facade.emissive, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0 }),
+      facade: facadeMaterial(facade),
       glass: new THREE.MeshLambertMaterial({ vertexColors: true, map: glass.map, emissiveMap: glass.emissive, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0 }),
       signs: new THREE.MeshLambertMaterial({ map: signs.map, emissiveMap: signs.emissive, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0.15 }),
       glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
@@ -530,7 +545,13 @@ function buildingDetail(B, b) {
       const side = frontSide(b);
       const s = sidePoint(b, side, 0.05);
       const along = s.rot;
-      P.box(s.x, b.ground, s.z, Math.min(s.len - 1, 6), 2.6, 0.15, shade(b.color, 0.55), { rot: along });
+      {
+        // a metal shutter with a few ridges, and a door frame around it
+        const sw = Math.min(s.len - 1, 6);
+        P.box(s.x, b.ground, s.z, sw + 0.5, 2.85, 0.12, shade(b.color, 0.8), { rot: along });
+        P.box(s.x + s.nx * 0.05, b.ground, s.z + s.nz * 0.05, sw, 2.6, 0.12, '#9aa0a5', { rot: along });
+        for (let k = 1; k < 5; k++) P.box(s.x + s.nx * 0.1, b.ground + k * 0.52, s.z + s.nz * 0.1, sw, 0.05, 0.06, '#7c8287', { rot: along });
+      }
       if (b.tiled) {
         P.gable(b.x, b.top, b.z, b.w + 0.6, b.d + 0.6, 2.2, '#b5532f', b.w > b.d ? 0 : Math.PI / 2, shade(b.color, 0.9));
       } else {
@@ -623,7 +644,19 @@ function buildingDetail(B, b) {
       const side = frontSide(b);
       const s = sidePoint(b, side, 0);
       // open shop front with goods, an awning and a sign
-      P.box(s.x - s.nx * 0.2, b.ground, s.z - s.nz * 0.2, s.len - 1.2, 2.6, 0.5, '#2b2621', { rot: s.rot });
+      // lit shop interior with shelves, a wooden counter and a rolled-up shutter
+      const fw = s.len - 1.2;
+      const along = (k) => [s.x + s.nx * k, s.z + s.nz * k];
+      let q = along(0.04);
+      P.box(q[0], b.ground, q[1], fw, 2.6, 0.1, '#e2b877', { rot: s.rot });
+      for (let k = 1; k <= 2; k++) {
+        q = along(0.1);
+        P.box(q[0], b.ground + 0.95 + k * 0.55, q[1], fw - 0.3, 0.07, 0.14, '#8a5a34', { rot: s.rot });
+      }
+      q = along(0.35);
+      P.box(q[0], b.ground, q[1], fw, 0.95, 0.6, '#7a4b2a', { rot: s.rot });
+      q = along(0.1);
+      P.box(q[0], b.ground + 2.6, q[1], fw + 0.2, 0.4, 0.3, '#a4abb1', { rot: s.rot });
       for (let i = 0; i < 4; i++) {
         P.box(s.x + s.nx * 0.5 + (-s.nz) * (i - 1.5) * (s.len / 5), b.ground, s.z + s.nz * 0.5 + s.nx * (i - 1.5) * (s.len / 5), 1.0, 0.8, 0.8, r.pick(['#c0392b', '#e67e22', '#f1c40f', '#27ae60', '#8e5a2b']), { rot: s.rot });
       }

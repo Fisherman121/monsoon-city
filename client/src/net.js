@@ -35,6 +35,20 @@ export class Net {
     this.handlers[type] = fn;
   }
 
+  // how many people are in the city right now, for the opening screen
+  async fetchOnline(status) {
+    try {
+      const http = serverUrl().replace(/^ws/, 'http').replace(/\/$/, '');
+      const r = await fetch(http + '/ping');
+      const j = await r.json();
+      if (this.game.started || !status) return;
+      const n = j.online || 0;
+      status.textContent = n === 0 ? 'Online · city is empty, be the first' : n === 1 ? 'Online · 1 player in the city' : `Online · ${n} players in the city`;
+    } catch {
+      /* the count is a nice extra */
+    }
+  }
+
   connect() {
     let url;
     try {
@@ -46,14 +60,21 @@ export class Net {
     }
     const status = document.getElementById('netstatus');
     const wakeTimer = setTimeout(() => {
-      if (!this.connected && status) status.textContent = 'Waking the city server (can take up to a minute). You can start playing now.';
+      if (!this.connected && status) {
+        status.textContent = 'Waking the server, this can take a minute. You can play meanwhile.';
+        status.dataset.state = 'wait';
+      }
     }, 3500);
     this.ws.onopen = () => {
       clearTimeout(wakeTimer);
       this.connected = true;
       this.tried = true;
       this.retry = 1000;
-      if (status) status.textContent = 'City server online.';
+      if (status) {
+        status.dataset.state = 'on';
+        status.textContent = 'Server online';
+        this.fetchOnline(status);
+      }
       if (this.game.started && this.game.walker) this.join();
     };
     this.ws.onmessage = (e) => {

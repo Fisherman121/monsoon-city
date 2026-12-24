@@ -1,0 +1,26 @@
+// Small line icons for the touch buttons, drawn for this game (24x24, stroke).
+const P = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+
+export const ICONS = {
+  jump: P('M12 19V6M6 11l6-6 6 6M5 21h14'),
+  drift: P('M4 16c4 0 5-8 10-8h5M15 4l4 4-4 4M4 20h8'),
+  run: P('M5 6l6 6-6 6M12 6l6 6-6 6'),
+  turbo: P('M13 3L5 14h6l-1 7 8-11h-6z'),
+  enter: P('M10 4h8v16h-8M3 12h11M10 8l4 4-4 4'),
+  exit: P('M14 4H6v16h8M10 12h11M17 8l4 4-4 4'),
+  ride: P('M4 17h16M6 17l2-6h8l2 6M9 11V8h6v3M7 20a1 1 0 100-2 1 1 0 000 2M17 20a1 1 0 100-2 1 1 0 000 2'),
+  use: P('M12 3v4M12 17v4M3 12h4M17 12h4M12 9a3 3 0 110 6 3 3 0 010-6'),
+  horn: P('M4 10v4h3l6 4V6l-6 4zM16 9c1 1 1 5 0 6M19 7c2 2 2 8 0 10'),
+  phone: P('M8 3h8a1 1 0 011 1v16a1 1 0 01-1 1H8a1 1 0 01-1-1V4a1 1 0 011-1zM11 18h2'),
+  map: P('M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14'),
+  chat: P('M4 5h16v11H9l-5 4z'),
+  cam: P('M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 110 6 3 3 0 010-6'),
+  wave: P('M8 13V6a1.5 1.5 0 013 0v5M11 11V4a1.5 1.5 0 013 0v7M14 11V5.5a1.5 1.5 0 013 0V14c0 4-3 7-6.5 7S5 18 4 15l-1-3a1.5 1.5 0 012.6-1.4L8 13'),
+};
+
+// Set a touch button's icon and label, touching the DOM only when it changes.
+export function setButton(btn, icon, label) {
+  if (!btn || btn.dataset.state === icon + label) return;
+  btn.dataset.state = icon + label;
+  btn.innerHTML = `${ICONS[icon] || ''}<span>${label}</span>`;
+}

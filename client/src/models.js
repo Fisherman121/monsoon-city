@@ -164,12 +164,15 @@ export const VEHICLE_ORDER = ['bicycle', 'scooter', 'auto', 'hatch', 'bike', 'je
 function wheel(r, w, x, y, z) {
   const g = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 10), lambert('#1d1d1d'));
   g.rotation.z = Math.PI / 2;
-  g.position.set(x, y, z);
   const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.5, r * 0.5, w + 0.02, 8), lambert('#b0b0b0'));
   hub.rotation.z = Math.PI / 2;
-  hub.position.copy(g.position);
+  // a spoke so you can see the wheel turn
+  const spoke = new THREE.Mesh(new THREE.BoxGeometry(w + 0.03, r * 1.5, r * 0.18), lambert('#8a8a8a'));
+  // the group sits at the axle, so spinning it turns the wheel in place
   const grp = new THREE.Group();
-  grp.add(g, hub);
+  grp.position.set(x, y, z);
+  grp.rotation.order = 'YXZ';
+  grp.add(g, hub, spoke);
   return grp;
 }
 
@@ -314,7 +317,7 @@ export function makeVehicle(type, color, opts = {}) {
       const m = w.children[0];
       const r = m.geometry.parameters.radiusTop;
       const wd = m.geometry.parameters.height;
-      wb.box(m.position.x, m.position.y - r, m.position.z, wd, r * 2, r * 2, '#1d1d1d');
+      wb.box(w.position.x, w.position.y - r, w.position.z, wd, r * 2, r * 2, "#1d1d1d");
     }
     root.add(new THREE.Mesh(wb.build(), vcMat));
     wheels.length = 0;

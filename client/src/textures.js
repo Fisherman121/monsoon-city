@@ -25,6 +25,7 @@ export function makeFacade() {
   const e = canvas(S, S);
   const eg = e.getContext('2d');
   const r = rng(42);
+  const wins = [];
   g.fillStyle = '#ffffff';
   g.fillRect(0, 0, S, S);
   eg.fillStyle = '#000';
@@ -48,14 +49,20 @@ export function makeFacade() {
         g.fillRect(x + 14, y, 3, 32);
         continue;
       }
-      g.fillStyle = '#3c4a57';
+      // windows keep their own colour whatever the wall is painted
+      g.fillStyle = '#e9e4d8';
       g.fillRect(wx - 1, wy - 1, ww + 2, wh + 2);
-      g.fillStyle = r() < 0.5 ? '#5d7387' : '#4b5d6e';
+      const glassGrad = g.createLinearGradient(0, wy, 0, wy + wh);
+      const curtain = r();
+      glassGrad.addColorStop(0, '#9fb6c8');
+      glassGrad.addColorStop(1, curtain < 0.3 ? '#c9a46b' : curtain < 0.45 ? '#8fb08a' : '#56708a');
+      g.fillStyle = glassGrad;
       g.fillRect(wx, wy, ww, wh);
-      g.fillStyle = 'rgba(255,255,255,0.18)';
+      g.fillStyle = 'rgba(255,255,255,0.28)';
       g.fillRect(wx + 1, wy + 1, ww / 2 - 1, 3);
-      g.fillStyle = '#d8d8d8';
+      g.fillStyle = '#e9e4d8';
       g.fillRect(wx + ww / 2 - 0.5, wy, 1, wh); // mullion
+      wins.push([wx - 1, wy - 1, ww + 2, wh + 2]);
       g.fillStyle = 'rgba(0,0,0,0.2)';
       g.fillRect(wx - 2, wy + wh + 1, ww + 4, 2); // sill shadow
       if (kind > 0.82) {
@@ -71,6 +78,13 @@ export function makeFacade() {
         eg.fillRect(wx, wy, ww, wh);
       }
     }
+  // alpha marks what is wall (tinted by the building's paint) and what is
+  // window (left as drawn); see facadeMaterial in chunks.js
+  const img = g.getImageData(0, 0, S, S);
+  for (const [x0, y0, w0, h0] of wins)
+    for (let y = Math.max(0, Math.floor(y0)); y < Math.min(S, Math.ceil(y0 + h0)); y++)
+      for (let x = Math.max(0, Math.floor(x0)); x < Math.min(S, Math.ceil(x0 + w0)); x++) img.data[(y * S + x) * 4 + 3] = 128;
+  g.putImageData(img, 0, 0);
   return { map: tex(c), emissive: tex(e) };
 }
 
@@ -142,13 +156,14 @@ export function makeSigns() {
     g.lineWidth = 4;
     g.strokeRect(x + 2, y + 2, 252, 60);
     g.fillStyle = fg;
-    g.font = 'bold 30px "Trebuchet MS", Verdana, sans-serif';
+    // painted-board lettering
+    g.font = '28px Bungee, Impact, sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    let size = 30;
-    while (g.measureText(text).width > 236 && size > 14) {
+    let size = 28;
+    while (g.measureText(text).width > 236 && size > 12) {
       size -= 2;
-      g.font = `bold ${size}px "Trebuchet MS", Verdana, sans-serif`;
+      g.font = `${size}px Bungee, Impact, sans-serif`;
     }
     g.fillText(text, x + 128, y + 34);
     // lit letters at night

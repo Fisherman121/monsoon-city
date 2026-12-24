@@ -23,6 +23,8 @@ import { Activities } from './activities.js';
 import { VIEWPOINTS } from '../../shared/places.js';
 import { Football } from './football.js';
 import { Effects } from './effects.js';
+import { setButton } from './icons.js';
+import { startTitleScene } from './titlescene.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -49,6 +51,7 @@ class Game {
     this.canvas = $('game');
     this.input = new Input(this.canvas, $('touch'));
     if (this.input.touch) document.body.classList.add('touch');
+    for (const [id, icon, label] of [['tb-jump', 'jump', 'Jump'], ['tb-enter', 'enter', 'Get in'], ['tb-sprint', 'run', 'Run'], ['tb-horn', 'horn', 'Horn'], ['tb-map', 'map', 'Map'], ['tb-phone', 'phone', 'Phone'], ['tb-chat', 'chat', 'Chat'], ['tb-wave', 'wave', 'Wave'], ['tb-cam', 'cam', 'View']]) setButton($(id), icon, label);
     this.clock = new THREE.Clock();
     this.timeOffset = 0; // server time - local time
     this.vehicles = [];
@@ -80,6 +83,25 @@ class Game {
       sw.appendChild(b);
     }
     $('quality').value = s.quality || 'auto';
+    const seg = $('qseg');
+    const markQ = () => seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.q === $('quality').value));
+    seg.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      $('quality').value = b.dataset.q;
+      markQ();
+    });
+    markQ();
+    $('howbtn').addEventListener('click', () => $('howto').classList.remove('hidden'));
+    $('howclose').addEventListener('click', () => $('howto').classList.add('hidden'));
+    $('howto').addEventListener('click', (e) => {
+      if (e.target.id === 'howto') $('howto').classList.add('hidden');
+    });
+    try {
+      this.stopTitle = startTitleScene($('titlebg'));
+    } catch (e) {
+      console.warn(e);
+    }
     // start connecting early so the first round is quick
     this.net = new Net(this);
     this.net.connect();
@@ -97,10 +119,18 @@ class Game {
     s.quality = $('quality').value;
     saveGame(s, true);
     $('title').classList.add('hidden');
+    if (this.stopTitle) this.stopTitle();
     $('loading').classList.remove('hidden');
-    await new Promise((r) => setTimeout(r, 30));
+    // sound must start inside the tap that pressed Play
     this.sound = new Sound(this);
     this.sound.unlock();
+    // shop signs are painted with the display font, so wait for it briefly
+    try {
+      await Promise.race([document.fonts.load('28px Bungee'), new Promise((r) => setTimeout(r, 1500))]);
+    } catch {
+      /* signs fall back to Impact */
+    }
+    await new Promise((r) => setTimeout(r, 30));
     try {
       this.init();
     } catch (e) {
@@ -109,7 +139,7 @@ class Game {
       $('loadtext').textContent = webgl
         ? 'Your browser could not start 3D graphics (WebGL). Try Chrome or Firefox, or turn on hardware acceleration in your browser settings.'
         : 'Something went wrong while building the city: ' + (e && e.message ? e.message : e);
-      document.querySelector('#loading .loader').style.display = 'none';
+      document.querySelector('#loading .loadbar').style.display = 'none';
     }
   }
 
@@ -477,7 +507,11 @@ class Game {
       if (remoteSeat) promptText = `Ride with ${remoteSeat.name}`;
       ui.prompt(promptText);
       const eb = $('tb-enter');
-      if (eb) eb.textContent = interact ? 'Use' : near ? 'Get in' : remoteSeat ? 'Ride' : 'Use';
+      if (interact) setButton(eb, 'use', 'Use');
+      else if (near) setButton(eb, 'enter', 'Get in');
+      else if (remoteSeat) setButton(eb, 'ride', 'Ride');
+      else setButton(eb, 'enter', 'Get in');
+      if (eb) eb.classList.toggle('idle', !interact && !near && !remoteSeat);
       if (act.enter) {
         if (interact) interact.use();
         else if (near) this.enterVehicle(near);
@@ -491,12 +525,13 @@ class Game {
     if (this.driving) {
       ui.prompt('');
       const eb = $('tb-enter');
-      if (eb) eb.textContent = 'Get out';
-      $('tb-jump').textContent = 'Drift';
-      $('tb-sprint').textContent = 'Turbo';
+      setButton(eb, 'exit', 'Get out');
+      if (eb) eb.classList.remove('idle');
+      setButton($('tb-jump'), 'drift', 'Drift');
+      setButton($('tb-sprint'), 'turbo', 'Turbo');
     } else {
-      $('tb-jump').textContent = 'Jump';
-      $('tb-sprint').textContent = 'Run';
+      setButton($('tb-jump'), 'jump', 'Jump');
+      setButton($('tb-sprint'), 'run', 'Run');
     }
 
     // other vehicles (parked ones that were bumped, summoned, etc.)

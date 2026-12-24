@@ -396,6 +396,24 @@ export class UI {
       if (t) this.game.sendChat(t);
     });
     input.addEventListener('blur', () => setTimeout(() => this.closeChat(), 100));
+    // one-tap phrases, handy on a phone
+    const QUICK = ['Namaste!', 'Race me?', 'Follow me', 'Need a ride?', 'Hop on', 'Nice one!', 'Wait for me', 'Bye!'];
+    const qc = $('quickchat');
+    for (const q of QUICK) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'qchip';
+      b.textContent = q;
+      const send = (e) => {
+        e.preventDefault();
+        input.value = '';
+        this.closeChat();
+        this.game.sendChat(q);
+      };
+      b.addEventListener('mousedown', send);
+      b.addEventListener('touchstart', send, { passive: false });
+      qc.append(b);
+    }
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         input.value = '';

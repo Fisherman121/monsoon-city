@@ -9,6 +9,7 @@ import { SHELLS, VIEWPOINTS, RACES, ROOF_RUNS, RELIEF_CAMP, ISLAND, TALLEST, STU
 import { levelFromXp, rankName, ROUND_TYPES } from '../../shared/protocol.js';
 import { VEHICLES, makePerson, animatePerson, SKIN_TONES, HAIR } from './models.js';
 import { saveGame } from './save.js';
+import { BADGES } from './badges.js';
 import { el } from './ui.js';
 import { support } from './physics.js';
 
@@ -978,6 +979,7 @@ export class Activities {
       g.sound.play('go');
       this.myCp = 0;
       this.bump('round');
+      g.save.stats.rounds = (g.save.stats.rounds || 0) + 1;
     }
     if (r.phase === 'results') {
       this.clearAllBeacons('round');
@@ -1229,6 +1231,7 @@ export class Activities {
     this.updateRound(dt);
     this.updateFishing(dt);
     if (!g.driving && !g.riding) this.walked = (this.walked || 0) + g.walker.speed * dt;
+    else if (g.driving) g.save.stats.distance += Math.abs(g.driving.veh.speed) * dt;
     if (!this.job && (!this.round || this.round.phase === 'idle' || this.round.phase === 'results')) {
       const tut = this.tutorial();
       g.ui.objective(tut || (g.stories && g.stories.objective()));
@@ -1321,8 +1324,15 @@ export class Activities {
     const un = el('div', { class: 'card' }, el('h3', {}, 'Unlocks'));
     for (const u of UNLOCKS) un.append(el('div', { class: 'row', style: 'margin:4px 0' }, el('span', {}, (L.level >= u.lvl ? '✔ ' : '') + u.name), el('span', { class: 'small' }, `Level ${u.lvl}`)));
     body.append(un);
+    const have = s.badges || [];
+    const bc = el('div', { class: 'card' }, el('div', { class: 'row' }, el('h3', {}, 'Badges'), el('span', { class: 'small' }, `${have.length}/${BADGES.length}`)));
+    for (const b of BADGES) {
+      const got = have.includes(b.id);
+      bc.append(el('div', { class: 'row', style: `margin:4px 0;${got ? '' : 'opacity:0.55'}` }, el('span', {}, (got ? '✔ ' : '') + b.name), el('span', { class: 'small' }, b.desc)));
+    }
+    body.append(bc);
     const st = s.stats;
-    body.append(el('div', { class: 'card' }, el('h3', {}, 'Stats'), el('p', {}, `Deliveries ${st.deliveries} · Fares ${st.fares} · Races ${st.races} · Rooftop runs ${st.runs} · Train rides ${st.trainRides}`)));
+    body.append(el('div', { class: 'card' }, el('h3', {}, 'Stats'), el('p', {}, `Deliveries ${st.deliveries} · Fares ${st.fares} · Races ${st.races} · Rooftop runs ${st.runs} · Train rides ${st.trainRides} · Driven ${(st.distance / 1000).toFixed(1)} km`)));
   }
 }
 

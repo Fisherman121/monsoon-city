@@ -503,7 +503,7 @@ export class Activities {
     const s = g.save;
     s.tut = s.tut || 0;
     const steps = [
-      { text: g.input.touch ? 'Move with the left thumbstick. Tap Run to run, tap it again to walk.' : 'Move with W A S D. Hold Shift to run.', done: () => (this.walked || 0) > 30 },
+      { text: g.input.touch ? 'Move with the left thumbstick. Tap Run to run, tap it again to walk.' : 'Move with W A S D. Hold Shift to run.', done: () => (this.walked || 0) > 30 || !!g.driving },
       { text: g.input.touch ? 'Walk up to a scooter or car and tap Get in.' : 'Walk up to a scooter or car and press E to get in.', done: () => !!g.driving },
       { text: g.input.touch ? 'Tap Phone, then start a Delivery from Jobs.' : 'Press P for your phone, then start a Delivery from Jobs.', done: () => !!this.job || s.stats.deliveries > 0 },
       { text: 'Finish the delivery before the timer runs out.', done: () => s.stats.deliveries > 0 },

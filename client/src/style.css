@@ -195,6 +195,8 @@ body.touch #center-msg { font-size: 32px; }
   body.touch #objective { width: 56vw; top: calc(112px + env(safe-area-inset-top)); left: auto; right: 10px; }
   body.touch #toasts { left: 10vw; width: 80vw; top: calc(200px + env(safe-area-inset-top)); }
   body.touch #chatlog { width: 80vw; bottom: 260px; }
+  body.touch #speedo { left: 26%; bottom: 31vh; }
+  body.touch #dialog { width: 88vw; top: 44%; }
 }
 
 /* ------------------------------------------------------------ phone and map */
@@ -220,6 +222,9 @@ body.touch #center-msg { font-size: 32px; }
 input[type='range'], input[type='checkbox'] { accent-color: var(--yellow); }
 input[type='range'] { width: 150px; }
 select { padding: 6px 8px; border-radius: 4px; border: 2px solid var(--edge); background: #0d101a; color: var(--ink); font: 600 14px var(--body); }
+.photo-card { width: min(760px, 94vw); background: var(--coal); border: 2px solid var(--edge); border-radius: 8px; box-shadow: 6px 6px 0 var(--edge); padding: 10px; }
+#photo-img { display: block; width: 100%; max-height: 72vh; object-fit: contain; border: 2px solid var(--edge); }
+.photo-row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
 .map-card { width: min(920px, 96vw); max-height: 96vh; display: flex; flex-direction: column; background: var(--coal); border-radius: 8px; border: 2px solid var(--edge); box-shadow: 6px 6px 0 var(--edge); overflow: hidden; }
 .map-card .phone-head::after { display: none; }
 #mapcanvas { display: block; width: 100%; height: auto; max-height: 80vh; aspect-ratio: 1; object-fit: contain; touch-action: none; background: #183447; }

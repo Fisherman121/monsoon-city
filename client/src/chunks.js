@@ -578,6 +578,20 @@ function signQuad(B, b, side, idx, y, wSign = 4.2, hSign = 1.05, out = 0.08) {
   else B.signs.quad(p1, p0, p3, p2, '#fff', [uv[2], uv[3], uv[0], uv[1], uv[6], uv[7], uv[4], uv[5]]);
 }
 
+// a paper sky lantern (kandil) hung out for the season, lit after dark
+function kandil(B, x, y, z, color, rot) {
+  const P = B.plain;
+  P.box(x, y + 0.7, z, 0.03, 0.9, 0.03, '#333', { rot });
+  P.box(x, y + 0.62, z, 0.5, 0.08, 0.5, '#7a4a1e', { rot });
+  P.box(x, y, z, 0.62, 0.62, 0.62, color, { rot: rot + Math.PI / 4 });
+  P.box(x, y - 0.06, z, 0.8, 0.12, 0.8, shade(color, 0.8), { rot });
+  for (let k = -1; k <= 1; k++) {
+    const ox = Math.cos(rot) * k * 0.18, oz = -Math.sin(rot) * k * 0.18;
+    P.box(x + ox, y - 0.7, z + oz, 0.07, 0.7, 0.02, k ? '#f1c40f' : shade(color, 1.2), { rot });
+  }
+  B.glow.box(x, y - 0.02, z, 0.66, 0.66, 0.66, color, { rot: rot + Math.PI / 4 });
+}
+
 function buildingDetail(B, b) {
   const P = B.plain;
   const H = b.top - b.base;
@@ -626,6 +640,11 @@ function buildingDetail(B, b) {
       }
       if (b.shop >= 0) signQuad(B, b, side, b.shop, b.ground + 2.7, 4.4, 1.1);
       if (b.ladder !== undefined) ladder(P, b, b.ladder);
+      if (r.chance(0.4) && b.floors > 1) {
+        const tx = Math.cos(along), tz = -Math.sin(along);
+        const o = r.range(-s.len / 3, s.len / 3);
+        kandil(B, s.x + s.nx * 0.9 + tx * o, b.ground + 4.6, s.z + s.nz * 0.9 + tz * o, r.pick(['#ff7a1a', '#ffd23f', '#e8344e', '#3ddc97', '#ff4fb4']), along);
+      }
       break;
     }
     case 'apartment': {

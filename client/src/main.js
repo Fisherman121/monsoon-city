@@ -23,6 +23,7 @@ import { Activities } from './activities.js';
 import { VIEWPOINTS, STUNTS } from '../../shared/places.js';
 import { Football } from './football.js';
 import { Effects } from './effects.js';
+import { CityLife } from './life.js';
 import { setButton } from './icons.js';
 import { startTitleScene } from './titlescene.js';
 
@@ -37,9 +38,9 @@ function pickQuality(choice) {
   if (q === 'auto') q = touch ? (mem >= 6 && cores >= 8 ? 'medium' : 'low') : 'high';
   const dpr = window.devicePixelRatio || 1;
   const P = {
-    low: { name: 'low', near: 2, far: 4, groundTex: 128, terrainSeg: 12, maxPR: Math.min(dpr, 1), minPR: 0.55, rainDrops: 1400, aniso: 1, aa: false, traffic: 10, peds: 10 },
-    medium: { name: 'medium', near: 3, far: 5, groundTex: 256, terrainSeg: 16, maxPR: Math.min(dpr, 1.35), minPR: 0.65, rainDrops: 2600, aniso: 2, aa: false, traffic: 16, peds: 18 },
-    high: { name: 'high', near: 3, far: 7, groundTex: 256, terrainSeg: 20, maxPR: Math.min(dpr, 2), minPR: 0.75, rainDrops: 4500, aniso: 4, aa: true, traffic: 26, peds: 30 },
+    low: { name: 'low', near: 2, far: 4, groundTex: 128, terrainSeg: 12, maxPR: Math.min(dpr, 1), minPR: 0.55, rainDrops: 1400, aniso: 1, aa: false, traffic: 13, peds: 14 },
+    medium: { name: 'medium', near: 3, far: 5, groundTex: 256, terrainSeg: 16, maxPR: Math.min(dpr, 1.35), minPR: 0.65, rainDrops: 2600, aniso: 2, aa: false, traffic: 20, peds: 24 },
+    high: { name: 'high', near: 3, far: 7, groundTex: 256, terrainSeg: 20, maxPR: Math.min(dpr, 2), minPR: 0.75, rainDrops: 4500, aniso: 4, aa: true, traffic: 30, peds: 38 },
   };
   return P[q];
 }
@@ -203,6 +204,7 @@ class Game {
 
     this.trains = new Trains(this);
     this.traffic = new Traffic(this);
+    this.life = new CityLife(this);
     this.activities = new Activities(this);
     this.football = new Football(this);
     this.effects = new Effects(this);
@@ -514,6 +516,8 @@ class Game {
       if (act.emote) {
         this.emoteT = 2;
         this.net.emote('wave');
+        this.life.onPlayerWave(this.focus);
+        this.traffic.onPlayerWave(this.focus);
       }
       if (act.horn) this.honk();
       this.shadow.position.set(w.pos.x, support(w.pos.x, w.pos.z, w.pos.y + 0.2) + 0.05, w.pos.z);
@@ -568,6 +572,7 @@ class Game {
     // world systems
     this.trains.update(t, dt);
     this.traffic.update(dt, t, weather);
+    this.life.update(dt, t, weather);
     this.net.update(dt, t);
     this.activities.update(dt, t, weather);
     this.football.update(dt);
@@ -613,6 +618,7 @@ class Game {
 
   dynamicObstacles(ent) {
     const list = this.traffic.obstacles();
+    this.life.obstacles(list);
     for (const v of this.vehicles) {
       if (v === ent) continue;
       list.push({ x: v.veh.pos.x, z: v.veh.pos.z, y: v.veh.pos.y, r: Math.max(0.6, VEHICLES[v.type].wid / 2), onHit: (me) => {
@@ -629,6 +635,7 @@ class Game {
 
   walkObstacles() {
     const list = this.traffic.obstacles();
+    this.life.obstacles(list);
     for (const v of this.vehicles) list.push({ x: v.veh.pos.x, z: v.veh.pos.z, y: v.veh.pos.y, r: Math.max(0.5, VEHICLES[v.type].wid / 2) });
     for (const o of this.trains.obstacles()) list.push(o);
     return list;
@@ -653,6 +660,7 @@ class Game {
     else this.sound.horn(type);
     this.net.horn();
     this.traffic.scare(this.focus);
+    this.life.onHorn(this.focus);
   }
 
   sendChat(text) {

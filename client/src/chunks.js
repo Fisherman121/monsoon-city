@@ -10,6 +10,7 @@ import {
   RAIL, LANDMARKS, FIELD,
 } from '../../shared/world.js';
 import { makeFacade, makeGlass, makeSigns, signUV, stationSignIndex } from './textures.js';
+import { STUNTS, RAMP } from '../../shared/places.js';
 
 const BAY = 3.2;
 
@@ -191,6 +192,32 @@ export class ChunkManager {
       for (let i = 0; i < 40; i++) {
         g.fillStyle = r() < 0.5 ? 'rgba(70,120,40,0.18)' : 'rgba(150,140,80,0.12)';
         g.fillRect(r() * S, r() * S, r.range(2, 8) * k, r.range(2, 8) * k);
+      }
+    }
+    if (info.type === 'market' || info.type === 'old') {
+      // worn stone paving in the squares and lanes
+      const t = 3 * k;
+      for (let y = 0; y < S; y += t)
+        for (let x = (Math.floor(y / t) % 2) * t * 0.5; x < S; x += t) {
+          const v = r();
+          if (v < 0.35) continue;
+          g.fillStyle = v < 0.7 ? 'rgba(255,240,215,0.07)' : 'rgba(60,45,30,0.08)';
+          g.fillRect(x + 0.5, y + 0.5, t - 1, t - 1);
+        }
+      g.strokeStyle = 'rgba(60,45,30,0.10)';
+      g.lineWidth = 1;
+      for (let y = 0; y < S; y += t) {
+        g.beginPath();
+        g.moveTo(0, y);
+        g.lineTo(S, y);
+        g.stroke();
+      }
+      // puddles that shine after rain
+      for (let i = 0; i < 6; i++) {
+        g.fillStyle = 'rgba(70,90,110,0.18)';
+        g.beginPath();
+        g.ellipse(r() * S, r() * S, r.range(2, 6) * k, r.range(1, 3) * k, r() * 3, 0, Math.PI * 2);
+        g.fill();
       }
     }
     if (genChunk(cx, cz).field) {
@@ -405,6 +432,7 @@ export class ChunkManager {
     for (const b of data.buildings) buildingDetail(B, b);
     for (const t of data.trees) treeModel(B.plain, t);
     for (const p of data.props) propModel(B, p, this);
+    for (const st of STUNTS) if (chunkOf(st.x) === cx && chunkOf(st.z) === cz) rampModel(B.plain, st);
     infrastructure(B, cx, cz);
 
     const dyn = [];
@@ -786,6 +814,37 @@ function treeModel(P, t) {
 
 // ---------------------------------------------------------------- props
 
+// A stunt ramp: a striped wedge rising along its direction
+function rampModel(P, st) {
+  const fx = Math.sin(st.rot), fz = Math.cos(st.rot);
+  const sx = fz, sz = -fx; // sideways
+  const y0 = terrainHeight(st.x, st.z) - 0.3;
+  const L = RAMP.len / 2, W = RAMP.w / 2, H = RAMP.h + 0.3;
+  const pt = (a, s2, h) => [st.x + fx * a + sx * s2, y0 + h, st.z + fz * a + sz * s2];
+  const c = [st.x, y0 + H / 3, st.z];
+  const face = (q, color) => {
+    const [a, b, , d] = q;
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    const vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const m = q.reduce((acc, p) => [acc[0] + p[0] / q.length, acc[1] + p[1] / q.length, acc[2] + p[2] / q.length], [0, 0, 0]);
+    const out = nx * (m[0] - c[0]) + ny * (m[1] - c[1]) + nz * (m[2] - c[2]) >= 0;
+    if (q.length === 4) out ? P.quad(q[0], q[1], q[2], q[3], color) : P.quad(q[0], q[3], q[2], q[1], color);
+    else out ? P.tri(q[0], q[1], q[2], color) : P.tri(q[0], q[2], q[1], color);
+  };
+  // the running surface in yellow and black bands
+  const n = 6;
+  for (let i = 0; i < n; i++) {
+    const a0 = -L + (i / n) * 2 * L, a1 = -L + ((i + 1) / n) * 2 * L;
+    const h0 = 0.3 + (i / n) * (H - 0.3), h1 = 0.3 + ((i + 1) / n) * (H - 0.3);
+    face([pt(a0, -W, h0), pt(a0, W, h0), pt(a1, W, h1), pt(a1, -W, h1)], i % 2 ? '#1b1b1b' : '#ffc928');
+  }
+  face([pt(L, -W, 0), pt(L, W, 0), pt(L, W, H), pt(L, -W, H)], '#6b6f75'); // back
+  face([pt(-L, -W, 0), pt(L, -W, 0), pt(L, -W, H), pt(-L, -W, 0.3)], '#8a8f96');
+  face([pt(-L, W, 0), pt(L, W, 0), pt(L, W, H), pt(-L, W, 0.3)], '#8a8f96');
+  face([pt(-L, -W, 0), pt(-L, W, 0), pt(-L, W, 0.3), pt(-L, -W, 0.3)], '#ffc928');
+}
+
 function propModel(B, p) {
   const P = B.plain;
   const y = terrainHeight(p.x, p.z);
@@ -803,12 +862,29 @@ function propModel(B, p) {
     case 'stall': {
       const rot = p.rot;
       P.box(p.x, y, p.z, 3, 0.9, 1.6, '#8a5a34', { rot });
-      for (let i = 0; i < 3; i++) P.box(p.x + (i - 1) * 0.9 * Math.cos(rot), y + 0.9, p.z - (i - 1) * 0.9 * Math.sin(rot), 0.8, 0.3, 1.2, ['#e74c3c', '#f39c12', '#27ae60'][i], { rot });
+      // what's on sale: fruit, flowers, cloth, pots or vegetables
+      const GOODS = [
+        ['#e74c3c', '#f39c12', '#f1c40f'],
+        ['#ff8c1a', '#ffffff', '#e84393'],
+        ['#8e44ad', '#16a085', '#d35400'],
+        ['#a0522d', '#c1693c', '#8b4513'],
+        ['#27ae60', '#6ab04c', '#c0392b'],
+      ];
+      const gc = GOODS[(p.goods || 0) % GOODS.length];
+      for (let i = 0; i < 3; i++) P.box(p.x + (i - 1) * 0.9 * Math.cos(rot), y + 0.9, p.z - (i - 1) * 0.9 * Math.sin(rot), 0.8, (p.goods || 0) === 2 ? 0.5 : 0.3, 1.2, gc[i], { rot });
       for (const [dx, dz] of [[-1.4, -0.7], [1.4, -0.7], [-1.4, 0.7], [1.4, 0.7]]) {
         const cs = Math.cos(rot), sn = Math.sin(rot);
         P.box(p.x + dx * cs + dz * sn, y, p.z - dx * sn + dz * cs, 0.08, 2.4, 0.08, '#555');
       }
       P.box(p.x, y + 2.4, p.z, 3.4, 0.12, 2.2, p.c, { rot });
+      break;
+    }
+    case 'atm': {
+      P.box(p.x, y, p.z, 1.4, 2.5, 1.2, '#e8e2d4', { rot: p.rot });
+      P.box(p.x, y + 2.5, p.z, 1.6, 0.35, 1.4, '#1e6fb8', { rot: p.rot });
+      const fx = Math.sin(p.rot), fz = Math.cos(p.rot);
+      P.box(p.x + fx * 0.61, y + 1.1, p.z + fz * 0.61, 0.8, 0.6, 0.05, '#2b3a4a', { rot: p.rot });
+      B.glow.box(p.x + fx * 0.62, y + 1.75, p.z + fz * 0.62, 0.7, 0.18, 0.04, '#7fd3ff');
       break;
     }
     case 'busstop': {

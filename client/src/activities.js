@@ -5,7 +5,7 @@ import {
   genChunk, chunkOf, NCH, SHOP_NAMES, STATIONS, LANDMARKS, groundHeight, nearestRoadPoint, roadAt, DISTRICTS,
   chunkInfo, terrainHeight, hash01, HALF, lineCoord, CHUNK,
 } from '../../shared/world.js';
-import { SHELLS, VIEWPOINTS, RACES, ROOF_RUNS, RELIEF_CAMP, ISLAND, TALLEST } from '../../shared/places.js';
+import { SHELLS, VIEWPOINTS, RACES, ROOF_RUNS, RELIEF_CAMP, ISLAND, TALLEST, STUNTS, RAMP } from '../../shared/places.js';
 import { levelFromXp, rankName, ROUND_TYPES } from '../../shared/protocol.js';
 import { VEHICLES, makePerson, animatePerson, SKIN_TONES, HAIR } from './models.js';
 import { saveGame } from './save.js';
@@ -200,7 +200,7 @@ export class Activities {
           }
         }
         for (const pr of c.props) {
-          if (pr.t !== 'busstop' && pr.t !== 'stall') continue;
+          if (pr.t !== 'busstop' && pr.t !== 'stall' && pr.t !== 'atm') continue;
           const d = Math.hypot(p.x - pr.x, p.z - pr.z);
           if (d < 3.5 && d < bd + 1) {
             best = { prop: pr, kind: pr.t };
@@ -226,6 +226,7 @@ export class Activities {
     if (best.kind === 'down') return { label: 'Take the stairs down', use: () => this.teleport(best.b.x + best.b.w / 2 + 2, best.b.z, null) };
     if (best.kind === 'busstop') return { label: 'Take the bus (₹30)', use: () => this.busMenu() };
     if (best.kind === 'stall') return { label: 'Buy a snack (₹20)', use: () => this.snack('Street stall') };
+    if (best.kind === 'atm') return { label: 'Use the ATM', use: () => this.atm() };
     const b = best.b;
     if (b.style === 'glass' || b.style === 'tower') return { label: 'Take the lift to the roof', use: () => this.lift(b) };
     if (b.style === 'lighthouse') return { label: 'Climb the lighthouse', use: () => this.teleport(b.x + 2.6, b.z, b.top + 0.05) };
@@ -786,6 +787,53 @@ export class Activities {
     }
     this.bump('air', air);
   }
+  // once a day the ATM pays out a small allowance
+  atm() {
+    const g = this.game;
+    const today = dayKey(Date.now());
+    g.sound.play('cash');
+    if (g.save.atmDay !== today) {
+      g.save.atmDay = today;
+      g.addMoney(250, 'Daily allowance');
+      g.ui.toast('Daily allowance: ₹250. Come back tomorrow for more.', 'money', 4000);
+      saveGame(g.save);
+    } else {
+      const s = g.save;
+      g.ui.toast(`Balance ₹${Math.floor(s.money).toLocaleString('en-IN')}. You've already taken today's allowance.`, '', 4000);
+    }
+  }
+
+  // stunt ramps: measure the jump from take-off to landing
+  updateStunts() {
+    const g = this.game;
+    const d = g.driving;
+    if (!d) {
+      this.jump = null;
+      return;
+    }
+    const v = d.veh;
+    if (v.airborne && !this.jump) {
+      const s = STUNTS.find((q) => Math.hypot(q.x + Math.sin(q.rot) * RAMP.len * 0.5 - v.pos.x, q.z + Math.cos(q.rot) * RAMP.len * 0.5 - v.pos.z) < 6);
+      this.jump = s ? { s, x: v.pos.x, z: v.pos.z } : { s: null };
+    } else if (!v.airborne && this.jump) {
+      const j = this.jump;
+      this.jump = null;
+      if (!j.s) return;
+      const dist = Math.hypot(v.pos.x - j.x, v.pos.z - j.z);
+      if (dist < 6) return;
+      const best = g.save.jumps[j.s.id] || 0;
+      const m = Math.round(dist);
+      if (dist > best) {
+        g.save.jumps[j.s.id] = dist;
+        saveGame(g.save);
+      }
+      g.addMoney(m * 4, 'Stunt jump');
+      this.xp(m * 2, 'Stunt jump');
+      g.ui.center(dist > best && best > 0 ? `New record! ${m} m` : `${m} m jump`, 1800);
+      g.ui.toast(best > 0 ? `Stunt jump: ${m} m. Your best here: ${Math.round(Math.max(best, dist))} m.` : `Stunt jump: ${m} m. Ramps are marked on the map once you find them.`, 'good', 3500);
+    }
+  }
+
   onTrainRide() {
     this.bump('train');
     this.xp(25, 'Train ride');
@@ -1031,6 +1079,7 @@ export class Activities {
   // ------------------------------------------------------------ per frame
   update(dt, t, weather) {
     const g = this.game;
+    this.updateStunts();
     if (this.buffT > 0) {
       this.buffT -= dt;
       g.walker.buff = true;

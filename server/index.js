@@ -28,7 +28,7 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/health' || url.pathname === '/ping') {
     res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
-    res.end(JSON.stringify({ ok: true, online: totalOnline(), worlds: worlds.length }));
+    res.end(JSON.stringify({ ok: true, online: totalOnline(), worlds: worlds.length, commit: (process.env.RENDER_GIT_COMMIT || 'local').slice(0, 7) }));
     return;
   }
   if (url.pathname === '/board') {
@@ -190,6 +190,7 @@ function handle(p, m) {
     case 's': {
       if (!w || !Array.isArray(m.p)) return;
       const [x, y, z, yaw, veh, sp, an] = m.p.map((v) => Number(v) || 0);
+      p.st = Date.now();
       p.x = Math.max(-HALF, Math.min(HALF, x / 10));
       p.y = Math.max(-50, Math.min(400, y / 10));
       p.z = Math.max(-HALF, Math.min(HALF, z / 10));
@@ -565,11 +566,13 @@ setInterval(() => {
         let flags = 0;
         if (live && r.type === 'chor' && r.thief === q.id) flags |= 1;
         if (live && r.type === 'parcel' && r.holder === q.id) flags |= 2;
-        if (!flags && Math.abs(q.x - p.x) > VIEW_RADIUS && Math.abs(q.z - p.z) > VIEW_RADIUS && !(p.on === q.id || q.on === p.id)) {
+        if (!flags && (Math.abs(q.x - p.x) > VIEW_RADIUS || Math.abs(q.z - p.z) > VIEW_RADIUS) && !(p.on === q.id || q.on === p.id)) {
           // far away: send every 10th tick so the map still shows them
           if ((now / TICK_MS) % 10 > 1) continue;
         }
-        s.push([q.id, Math.round(q.x * 10), Math.round(q.y * 10), Math.round(q.z * 10), Math.round(q.yaw * 100), q.veh, Math.round(q.sp * 10), q.an, q.on, q.seat, flags]);
+        // age: how long ago this player's position arrived, so clients can place
+        // each sample at the right moment instead of when the snapshot left
+        s.push([q.id, Math.round(q.x * 10), Math.round(q.y * 10), Math.round(q.z * 10), Math.round(q.yaw * 100), q.veh, Math.round(q.sp * 10), q.an, q.on, q.seat, flags, Math.min(5000, now - (q.st || now))]);
       }
       const nearField = Math.abs(p.x - FIELD.x) < 900 && Math.abs(p.z - FIELD.z) < 900;
       send(p, nearField ? { t: 'snap', time: now, n: w.players.size, s, b: ballArr, sc: w.score } : { t: 'snap', time: now, n: w.players.size, s });

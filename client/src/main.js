@@ -20,7 +20,7 @@ import { Traffic } from './traffic.js';
 import { Net } from './net.js';
 import { Sound } from './audio.js';
 import { Activities } from './activities.js';
-import { VIEWPOINTS } from '../../shared/places.js';
+import { VIEWPOINTS, STUNTS } from '../../shared/places.js';
 import { Football } from './football.js';
 import { Effects } from './effects.js';
 import { setButton } from './icons.js';
@@ -167,6 +167,7 @@ class Game {
     }
     this.mapLabels.push({ name: 'Kinara Beach', x: coastX(-500) + 60, z: -500, color: '#ffe7b0' });
     for (const L of Object.values(LANDMARKS)) this.mapPins.push({ x: L.x, z: L.z, color: '#e5584f', label: L.name });
+    for (const st of STUNTS) this.mapPins.push({ x: st.x, z: st.z, color: '#ffc928', label: 'Stunt ramp' });
 
     // player
     const s = this.save;
@@ -216,7 +217,7 @@ class Game {
   findSpawn() {
     // start in the open market square, looking across it
     for (let r = 0; r < 40; r += 3) {
-      const x = SPAWN.x + r, z = SPAWN.z;
+      const x = SPAWN.x + r, z = SPAWN.z + 9;
       const hit = { x, y: groundHeight(x, z), z };
       if (support(x, z, hit.y + 0.5) - hit.y < 0.3) return { x, z, yaw: Math.PI };
     }

@@ -210,12 +210,20 @@ export class Net {
   }
 
   applySnap(s, time) {
-    const [id, x, y, z, yaw, vc, sp, an, on, seat, flags] = s;
+    const [id, x, y, z, yaw, vc, sp, an, on, seat, flags, age] = s;
     if (id === this.id) return;
     const p = this.players.get(id);
     if (!p) return;
-    p.buf.push({ time, x: x / 10, y: y / 10, z: z / 10, yaw: yaw / 100, speed: sp / 10 });
-    if (p.buf.length > 20) p.buf.shift();
+    // time the sample was taken (older servers send no age)
+    const st = time - (age || 0);
+    const last = p.buf[p.buf.length - 1];
+    if (last && st <= last.time + 1) {
+      // the same sample again (no new update arrived since the last snapshot)
+      if (last.x !== x / 10 || last.z !== z / 10) Object.assign(last, { x: x / 10, y: y / 10, z: z / 10, yaw: yaw / 100 });
+    } else {
+      p.buf.push({ time: st, x: x / 10, y: y / 10, z: z / 10, yaw: yaw / 100, speed: sp / 10 });
+      if (p.buf.length > 20) p.buf.shift();
+    }
     p.veh = VEH_CODES[vc] || '';
     p.anim = ANIMS[an] || 'idle';
     p.on = on || '';
@@ -245,8 +253,9 @@ export class Net {
       }
       this.send({ t: 's', p: [Math.round(f.x * 10), Math.round(f.y * 10), Math.round(f.z * 10), Math.round(yaw * 100), veh, Math.round(sp * 10), anim] });
     }
-    // draw everyone else, about 120 ms in the past so motion stays smooth
-    const renderT = t - 140;
+    // draw everyone else a little in the past so there are always two
+    // samples to blend between and motion stays smooth
+    const renderT = t - 200;
     for (const p of this.players.values()) {
       const b = p.buf;
       if (!b.length) continue;

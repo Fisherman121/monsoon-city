@@ -617,6 +617,11 @@ function buildingDetail(B, b) {
           const y = b.ground + f * 3.2 - 0.2;
           P.box(s.x + s.nx * 0.5, y, s.z + s.nz * 0.5, Math.min(s.len * 0.6, 5), 0.18, 1.0, shade(b.color, 0.8), { rot: along });
           P.box(s.x + s.nx * 0.95, y + 0.18, s.z + s.nz * 0.95, Math.min(s.len * 0.6, 5), 0.8, 0.08, '#3c3c3c', { rot: along });
+          if (r.chance(0.4)) {
+            const tx = Math.cos(along), tz = -Math.sin(along);
+            const o = r.range(-1.5, 1.5);
+            P.box(s.x + s.nx * 1.02 + tx * o, y + 0.3, s.z + s.nz * 1.02 + tz * o, r.range(0.5, 1.0), r.range(0.6, 0.9), 0.05, r.pick(['#e74c3c', '#f1c40f', '#3498db', '#ecf0f1', '#9b59b6', '#e67e22', '#d81b60', '#2ecc71']), { rot: along });
+          }
         }
       }
       if (b.shop >= 0) signQuad(B, b, side, b.shop, b.ground + 2.7, 4.4, 1.1);
@@ -636,6 +641,14 @@ function buildingDetail(B, b) {
           const y = b.ground + f * 3.1 - 0.15;
           P.box(s.x + s.nx * 0.45, y, s.z + s.nz * 0.45, s.len - 2, 0.16, 0.9, '#d8d2c6', { rot: s.rot });
           P.box(s.x + s.nx * 0.88, y + 0.16, s.z + s.nz * 0.88, s.len - 2, 0.95, 0.08, shade(b.color, 0.75), { rot: s.rot });
+          // washing draped over the railing
+          if (r.chance(0.45)) {
+            const tx = Math.cos(s.rot), tz = -Math.sin(s.rot);
+            for (let q = 0, n = 1 + Math.floor(r.range(0, 3)); q < n; q++) {
+              const o = r.range(-(s.len - 3) / 2, (s.len - 3) / 2);
+              P.box(s.x + s.nx * 0.95 + tx * o, y + 0.45, s.z + s.nz * 0.95 + tz * o, r.range(0.5, 1.1), r.range(0.6, 1.0), 0.05, r.pick(['#e74c3c', '#f1c40f', '#3498db', '#ecf0f1', '#9b59b6', '#e67e22', '#d81b60', '#2ecc71']), { rot: s.rot });
+            }
+          }
         }
       }
       for (let i = 0; i < (b.tanks || 1); i++) waterTank(P, b.x - b.w / 3 + i * 2.6, b.top, b.z + b.d / 4, 1, r.chance(0.6) ? '#2b2b2b' : '#2e6fb0');

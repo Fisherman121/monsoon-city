@@ -146,6 +146,12 @@
     </div>
 
     <div id="loading" class="screen hidden"><div class="loader"></div><p id="loadtext">Building the city…</p></div>
+    <script>
+      window.addEventListener('error', function (e) {
+        var t = document.getElementById('loadtext');
+        if (t && !document.getElementById('loading').classList.contains('hidden')) t.textContent = 'Error: ' + e.message;
+      });
+    </script>
     <script type="module" src="./src/main.js"></script>
   </body>
 </html>

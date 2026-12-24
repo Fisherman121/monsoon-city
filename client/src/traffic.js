@@ -53,15 +53,7 @@ export class Traffic {
     if (info.type === 'old' && (type === 'bus' || type === 'truck')) type = 'scooter';
     const dir = Math.random() < 0.5 ? 1 : -1;
     const paint = type === 'taxi' ? '#f1c40f' : PAINTS[Math.floor(Math.random() * PAINTS.length)];
-    const mesh = makeVehicle(type === 'taxi' ? 'hatch' : type, paint);
-    if (type === 'taxi') {
-      // black body, yellow roof: the classic city cab, simplified
-      mesh.traverse((o) => {
-        if (o.isMesh && o.geometry.attributes.color) {
-          /* keep vertex colours */
-        }
-      });
-    }
+    const mesh = makeVehicle(type === 'taxi' ? 'hatch' : type, paint, { flat: true });
     const driver = type === 'scooter' ? makePerson({ shirt: PAINTS[Math.floor(Math.random() * 10)], skin: SKIN_TONES[Math.floor(Math.random() * 6)], hair: HAIR[0] }) : null;
     if (driver) {
       const seat = mesh.userData.seats[0];
@@ -287,7 +279,7 @@ export class Traffic {
   removeCar(i) {
     const c = this.cars[i];
     this.game.scene.remove(c.mesh);
-    c.mesh.traverse((o) => o.geometry && o.geometry.dispose());
+    c.mesh.traverse((o) => o.geometry && !o.geometry.userData.shared && o.geometry.dispose());
     this.cars.splice(i, 1);
   }
 

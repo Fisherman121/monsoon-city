@@ -23,49 +23,69 @@ function boxMesh(w, h, d, color, x = 0, y = 0, z = 0) {
 export const SKIN_TONES = ['#8d5524', '#a8693f', '#c68642', '#e0ac69', '#6b3f22', '#b9784a'];
 export const HAIR = ['#1b1b1b', '#2c1b10', '#3b2414', '#111111'];
 
-// A person: returns a group with limbs to animate.
+// A person: one merged mesh for the body and one per limb, so a crowd stays
+// cheap to draw. Returns a group with limbs to animate.
+const personGeoCache = new Map();
+function personPart(key, fill) {
+  let g = personGeoCache.get(key);
+  if (!g) {
+    const b = new Builder(false);
+    fill(b);
+    g = b.build();
+    g.userData.shared = true;
+    personGeoCache.set(key, g);
+  }
+  return new THREE.Mesh(g, vcMat);
+}
+
 export function makePerson(opts = {}) {
   const skin = opts.skin || SKIN_TONES[0];
   const shirt = opts.shirt || '#2e86de';
   const pants = opts.pants || '#2d3436';
+  const hairC = opts.hair || HAIR[0];
   const g = new THREE.Group();
   const body = new THREE.Group();
   g.add(body);
-  const hips = boxMesh(0.42, 0.22, 0.26, pants, 0, 0.95, 0);
-  const torso = boxMesh(0.5, 0.62, 0.28, shirt, 0, 1.36, 0);
-  const head = boxMesh(0.3, 0.32, 0.3, skin, 0, 1.86, 0);
-  const hair = boxMesh(0.32, 0.12, 0.32, opts.hair || HAIR[0], 0, 2.0, -0.01);
-  const nose = boxMesh(0.06, 0.08, 0.06, skin, 0, 1.84, 0.17);
-  body.add(hips, torso, head, hair, nose);
-  const limb = (w, h, color, x, y) => {
+  body.add(personPart(`b${skin}${shirt}${pants}${hairC}`, (b) => {
+    b.box(0, 0.84, 0, 0.42, 0.22, 0.26, pants);
+    b.box(0, 1.05, 0, 0.5, 0.62, 0.28, shirt);
+    b.box(0, 1.67, 0, 0.12, 0.05, 0.12, skin);
+    b.box(0, 1.7, 0, 0.3, 0.32, 0.3, skin);
+    b.box(0, 1.94, -0.01, 0.32, 0.12, 0.32, hairC);
+    b.box(0, 1.8, 0.17, 0.06, 0.08, 0.06, skin);
+  }));
+  const limb = (key, fill, x, y) => {
     const pivot = new THREE.Group();
     pivot.position.set(x, y, 0);
-    const m = boxMesh(w, h, w, color, 0, -h / 2, 0);
-    pivot.add(m);
+    pivot.add(personPart(key, fill));
     body.add(pivot);
     return pivot;
   };
-  const armL = limb(0.14, 0.6, shirt, -0.33, 1.64);
-  const armR = limb(0.14, 0.6, shirt, 0.33, 1.64);
-  // hands
-  armL.add(boxMesh(0.13, 0.13, 0.13, skin, 0, -0.66, 0));
-  armR.add(boxMesh(0.13, 0.13, 0.13, skin, 0, -0.66, 0));
-  const legL = limb(0.17, 0.86, pants, -0.12, 0.9);
-  const legR = limb(0.17, 0.86, pants, 0.12, 0.9);
-  legL.add(boxMesh(0.18, 0.1, 0.28, '#222', 0, -0.88, 0.05));
-  legR.add(boxMesh(0.18, 0.1, 0.28, '#222', 0, -0.88, 0.05));
+  const arm = (b) => {
+    b.box(0, -0.6, 0, 0.14, 0.6, 0.14, shirt);
+    b.box(0, -0.725, 0, 0.13, 0.13, 0.13, skin);
+  };
+  const leg = (b) => {
+    b.box(0, -0.86, 0, 0.17, 0.86, 0.17, pants);
+    b.box(0, -0.93, 0.05, 0.18, 0.1, 0.28, '#222');
+  };
+  const armL = limb(`a${shirt}${skin}`, arm, -0.33, 1.64);
+  const armR = limb(`a${shirt}${skin}`, arm, 0.33, 1.64);
+  const legL = limb(`l${pants}`, leg, -0.12, 0.9);
+  const legR = limb(`l${pants}`, leg, 0.12, 0.9);
+  const head = null;
   let umbrella = null;
   if (opts.umbrella) {
     umbrella = new THREE.Group();
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.75, 0.35, 8), lambert(opts.umbrella));
-    cone.position.y = 2.45;
-    const stick = boxMesh(0.03, 0.9, 0.03, '#333', 0, 2.0, 0);
-    umbrella.add(cone, stick);
+    umbrella.add(personPart(`u${opts.umbrella}`, (b) => {
+      b.cyl(0, 2.27, 0, 0.75, 0.35, opts.umbrella, 8, 0);
+      b.box(0, 1.55, 0, 0.03, 0.9, 0.03, '#333');
+    }));
     umbrella.position.set(0.2, 0, 0.05);
     umbrella.visible = false;
     body.add(umbrella);
   }
-  g.userData = { body, armL, armR, legL, legR, head, umbrella, phase: 0 };
+  g.userData = { body, armL, armR, legL, legR, head, umbrella, phase: Math.random() * 6, skin };
   return g;
 }
 
@@ -170,9 +190,10 @@ function merged(fill) {
 }
 
 // Every model faces +z. Returns { group, wheels, seat positions }.
-export function makeVehicle(type, color) {
+export function makeVehicle(type, color, opts = {}) {
   const root = new THREE.Group();
   const wheels = [];
+  const flat = !!opts.flat; // traffic: wheels baked into the body, fewer draw calls
   let seats = [[0, 0.9, 0]];
   let rider = 'sit';
   const c = color || '#c0392b';
@@ -285,6 +306,18 @@ export function makeVehicle(type, color) {
     }));
     const wz = L / 2 - 1.4;
     wheels.push(wheel(0.5, 0.3, -1.15, 0.5, wz), wheel(0.5, 0.3, 1.15, 0.5, wz), wheel(0.5, 0.3, -1.15, 0.5, -wz), wheel(0.5, 0.3, 1.15, 0.5, -wz));
+  }
+  if (flat && wheels.length) {
+    // replace the spinning wheels with boxes merged into one extra mesh
+    const wb = new Builder(false);
+    for (const w of wheels) {
+      const m = w.children[0];
+      const r = m.geometry.parameters.radiusTop;
+      const wd = m.geometry.parameters.height;
+      wb.box(m.position.x, m.position.y - r, m.position.z, wd, r * 2, r * 2, '#1d1d1d');
+    }
+    root.add(new THREE.Mesh(wb.build(), vcMat));
+    wheels.length = 0;
   }
   for (const w of wheels) root.add(w);
   const group = new THREE.Group();

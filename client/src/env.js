@@ -187,7 +187,7 @@ export class Environment {
     this.fog.color.copy(hor);
     const far = this.quality.far * 128;
     this.fog.far = far * (1 - w.rain * 0.45) + 40;
-    this.fog.near = Math.min(this.fog.far * 0.3, 120 * (1 - w.rain * 0.7) + 20);
+    this.fog.near = this.fog.far * (0.42 - w.rain * 0.3);
     this.sky.position.copy(camPos);
 
     // water

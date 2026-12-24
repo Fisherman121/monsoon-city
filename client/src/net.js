@@ -275,7 +275,7 @@ export class Net {
       if (p.vehMesh) this.game.scene.remove(p.vehMesh);
       p.vehMesh = null;
       if (wantVeh) {
-        p.vehMesh = makeVehicle(wantVeh, p.color);
+        p.vehMesh = makeVehicle(wantVeh, p.color, { flat: true });
         this.game.scene.add(p.vehMesh);
       }
     }

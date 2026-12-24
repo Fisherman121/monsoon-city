@@ -452,6 +452,19 @@ export class Net {
     body.append(el('p', { class: 'small' }, `${this.worldName}: ${this.count()} online. Walk up to a friend's scooter, auto or car and press Ride to hop on.`));
     const me = el('div', { class: 'card' }, el('div', { class: 'row' }, el('h3', {}, `${g.save.name} (you)`), el('span', { class: 'small' }, `Lv ${g.activities.level()}`)));
     body.append(me);
+    // invite friends: the phone's share sheet, or copy the link
+    const url = location.origin + location.pathname;
+    body.append(el('div', { class: 'card' }, el('div', { class: 'row' }, el('span', {}, 'Play with friends'), el('button', { class: 'btn', onclick: async () => {
+      try {
+        if (navigator.share) await navigator.share({ title: 'Monsoon City', text: 'Come ride around Monsoon City with me', url });
+        else {
+          await navigator.clipboard.writeText(url);
+          g.ui.toast('Link copied. Send it to a friend and they join the same city.', 'good');
+        }
+      } catch {
+        /* closed the share sheet */
+      }
+    } }, 'Invite'))));
     for (const p of this.players.values()) {
       const d = Math.round(Math.hypot(p.x - g.focus.x, p.z - g.focus.z));
       const card = el('div', { class: 'card' });
@@ -464,6 +477,20 @@ export class Net {
         g.ui.togglePhone(false);
       } }, `${d > 999 ? (d / 1000).toFixed(1) + ' km' : d + ' m'} · Find`));
       card.append(row);
+      if (d > 60) {
+        // jump straight to a friend, so playing together is one tap away
+        card.append(el('div', { class: 'row', style: 'margin-top:6px' }, el('span', { class: 'small' }, 'Too far to ride over?'), el('button', { class: 'btn', onclick: () => {
+          if (g.driving) g.exitVehicle(true);
+          if (g.riding) g.riding.leave();
+          const a = Math.random() * Math.PI * 2;
+          const x = p.x + Math.cos(a) * 3, z = p.z + Math.sin(a) * 3;
+          g.activities.teleport(x, z, support(x, z, p.y + 1.5));
+          g.ui.togglePhone(false);
+          g.ui.toast(`You meet up with ${p.name}.`, 'good');
+          this.send({ t: 'emote', e: 'wave' });
+          setTimeout(() => (g.emoteT = 2), 400);
+        } }, 'Meet up')));
+      }
       body.append(card);
     }
     if (this.game.activities.board && this.game.activities.board.length) {

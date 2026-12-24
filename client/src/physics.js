@@ -3,7 +3,7 @@
 
 import { rampAt } from '../../shared/places.js';
 import {
-  buildingsNear, groundHeight, terrainHeight, genChunk, chunkOf, NCH, HALF, roadAt,
+  buildingsNear, roofFeatures, groundHeight, terrainHeight, genChunk, chunkOf, NCH, HALF, roadAt,
 } from '../../shared/world.js';
 import { VEHICLES } from './models.js';
 
@@ -73,6 +73,23 @@ export function collide(pos, radius, h, step, extra) {
     pos.z = cz + nz * radius;
     hit = { nx, nz, b };
   }
+  // stair rooms and tanks on rooftops
+  for (const b of list) {
+    if (pos.y < b.top - 1 || pos.y > b.top + 3) continue;
+    for (const f of roofFeatures(b)) {
+      if (pos.y >= f.top - step || pos.y + h < f.base) continue;
+      const hw = f.w / 2, hd = f.d / 2;
+      const cx = Math.max(f.x - hw, Math.min(pos.x, f.x + hw));
+      const cz = Math.max(f.z - hd, Math.min(pos.z, f.z + hd));
+      const dx = pos.x - cx, dz = pos.z - cz;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= radius * radius || d2 < 1e-6) continue;
+      const d = Math.sqrt(d2);
+      pos.x = cx + (dx / d) * radius;
+      pos.z = cz + (dz / d) * radius;
+      hit = { nx: dx / d, nz: dz / d, b };
+    }
+  }
   for (const o of obstaclesNear(pos.x, pos.z)) {
     const dx = pos.x - o.x, dz = pos.z - o.z;
     const rr = radius + o.r;
@@ -111,6 +128,8 @@ export function support(x, z, y, step = 0.7) {
   const list = buildingsNear(x, z, nearList);
   for (const b of list) {
     if (Math.abs(x - b.x) <= b.w / 2 && Math.abs(z - b.z) <= b.d / 2 && y >= b.top - step && b.top > g) g = b.top;
+    if (y > b.top - 1 && y < b.top + 4)
+      for (const f of roofFeatures(b)) if (Math.abs(x - f.x) <= f.w / 2 && Math.abs(z - f.z) <= f.d / 2 && y >= f.top - step && f.top > g) g = f.top;
   }
   const ramp = rampAt(x, z);
   if (ramp) {
@@ -146,7 +165,8 @@ export class Walker {
     let mx = fx * inp.move.y + rx * inp.move.x;
     let mz = fz * inp.move.y + rz * inp.move.x;
     const ml = Math.hypot(mx, mz);
-    if (ml > 1) {
+    // running ignores how far the stick is pushed: any clear push is a full run
+    if (ml > 1 || (inp.sprint && ml > 0.2)) {
       mx /= ml;
       mz /= ml;
     }

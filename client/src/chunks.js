@@ -633,9 +633,12 @@ function buildingDetail(B, b) {
       const which = b.style === 'glass' ? 'glass' : 'facade';
       let y = b.base;
       if (b.podium) {
-        facadeBox(B, 'facade', b, b.x, y, b.z, b.w + 6, b.ground - y + b.podium, b.d + 6, '#d6d0c4');
-        P.box(b.x, b.ground + b.podium - 0.02, b.z, b.w + 6, 0.1, b.d + 6, '#9a958a');
+        // the podium fills the building's footprint and the tower rises from
+        // its middle, so what you see matches what you bump into
+        facadeBox(B, 'facade', b, b.x, y, b.z, b.w, b.ground - y + b.podium, b.d, '#d6d0c4');
+        P.box(b.x, b.ground + b.podium - 0.02, b.z, b.w, 0.1, b.d, '#9a958a');
         y = b.ground + b.podium;
+        b = { ...b, w: Math.max(6, b.w - 6), d: Math.max(6, b.d - 6) };
       }
       const H1 = b.top - y;
       if (b.crown === 1 && H1 > 40) {

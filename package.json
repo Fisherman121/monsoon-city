@@ -1,0 +1,21 @@
+{
+  "name": "monsoon-city",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Monsoon City: an original open-world multiplayer browser game",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "start": "node server/index.js",
+    "test": "node --test test/"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "three": "^0.180.0",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "vite": "^6.4.6"
+  }
+}

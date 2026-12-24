@@ -20,6 +20,7 @@ import { Traffic } from './traffic.js';
 import { Net } from './net.js';
 import { Sound } from './audio.js';
 import { Activities } from './activities.js';
+import { VIEWPOINTS } from '../../shared/places.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -98,7 +99,16 @@ class Game {
     await new Promise((r) => setTimeout(r, 30));
     this.sound = new Sound(this);
     this.sound.unlock();
-    this.init();
+    try {
+      this.init();
+    } catch (e) {
+      console.error(e);
+      const webgl = /WebGL|context/i.test(String(e && e.message));
+      $('loadtext').textContent = webgl
+        ? 'Your browser could not start 3D graphics (WebGL). Try Chrome or Firefox, or turn on hardware acceleration in your browser settings.'
+        : 'Something went wrong while building the city: ' + (e && e.message ? e.message : e);
+      document.querySelector('#loading .loader').style.display = 'none';
+    }
   }
 
   init() {
@@ -117,6 +127,7 @@ class Game {
     this.ui = new UI(this);
     this.mapImg = new MapImage(q.name === 'low' ? 1024 : 2048);
     this.blobTex = makeBlob();
+    this.viewpointCount = VIEWPOINTS.length;
     this.landChunks = 0;
     for (let i = 0; i < NCH; i++) for (let j = 0; j < NCH; j++) if (chunkInfo(i, j).land) this.landChunks++;
     for (const d of DISTRICTS) {
@@ -144,10 +155,10 @@ class Game {
     this.ui.money(s.money);
     this.setupPhone();
 
-    // pre-build what's around the spawn point before showing anything
+    // pre-build the streets right around the spawn point; the rest streams in
     this.chunks.update(start.x, start.z);
     let guard = 0;
-    while (this.chunks.queue.length && guard++ < 80) this.chunks.pump(1000);
+    while (this.chunks.queue.length && this.chunks.queue[0].level === 2 && guard++ < 30) this.chunks.pump(1000);
     this.mapImg.pump(40);
 
     $('loading').classList.add('hidden');
@@ -168,11 +179,13 @@ class Game {
   }
 
   findSpawn() {
-    // start beside the market, facing the street
-    const rp = nearestRoadPoint(SPAWN.x, SPAWN.z);
-    const x = rp ? rp.x + (rp.axis === 'v' ? 8.5 : 0) : SPAWN.x;
-    const z = rp ? rp.z + (rp.axis === 'h' ? 8.5 : 0) : SPAWN.z;
-    return { x, z, yaw: Math.PI };
+    // start in the open market square, looking across it
+    for (let r = 0; r < 40; r += 3) {
+      const x = SPAWN.x + r, z = SPAWN.z;
+      const hit = { x, y: groundHeight(x, z), z };
+      if (support(x, z, hit.y + 0.5) - hit.y < 0.3) return { x, z, yaw: Math.PI };
+    }
+    return { x: SPAWN.x, z: SPAWN.z, yaw: Math.PI };
   }
 
   makeShadow(size) {
@@ -213,7 +226,7 @@ class Game {
   removeVehicle(ent) {
     this.scene.remove(ent.mesh);
     this.scene.remove(ent.shadow);
-    ent.mesh.traverse((o) => o.geometry && o.geometry.dispose());
+    ent.mesh.traverse((o) => o.geometry && !o.geometry.userData.shared && o.geometry.dispose());
     ent.shadow.geometry.dispose();
     this.vehicles = this.vehicles.filter((v) => v !== ent);
   }
@@ -421,7 +434,7 @@ class Game {
       this.sound.engine(ent.veh, dt);
     } else {
       const w = this.walker;
-      w.update(dt, inp, this.cam.yaw, water);
+      w.update(dt, inp, this.cam.yaw, water, this.walkObstacles());
       this.person.position.set(w.pos.x, w.pos.y, w.pos.z);
       this.person.rotation.y = w.yaw;
       const umb = this.person.userData.umbrella;
@@ -540,6 +553,14 @@ class Game {
       } });
     }
     for (const o of this.net.obstacles()) list.push(o);
+    for (const o of this.trains.obstacles()) list.push(o);
+    return list;
+  }
+
+  walkObstacles() {
+    const list = this.traffic.obstacles();
+    for (const v of this.vehicles) list.push({ x: v.veh.pos.x, z: v.veh.pos.z, y: v.veh.pos.y, r: Math.max(0.5, VEHICLES[v.type].wid / 2) });
+    for (const o of this.trains.obstacles()) list.push(o);
     return list;
   }
 

@@ -131,7 +131,7 @@ export class Walker {
     this.stumble = 0;
   }
 
-  update(dt, inp, camYaw, water) {
+  update(dt, inp, camYaw, water, extra) {
     const p = this.pos;
     const v = this.vel;
     // desired direction from the camera's point of view
@@ -220,7 +220,7 @@ export class Walker {
     p.z += v.z * dt;
     p.y += v.y * dt;
 
-    const hit = collide(p, 0.38, 1.8, 0.7);
+    const hit = collide(p, 0.38, 1.8, 0.7, extra);
     if (hit && hit.b) {
       const b = hit.b;
       // ladders: walk into the ladder side to climb

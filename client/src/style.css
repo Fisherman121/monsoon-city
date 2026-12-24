@@ -95,7 +95,7 @@ body.touch #stick { left: 36px; top: auto; bottom: 36px; }
 .tb.big2 { right: 92px; bottom: 6px; width: 72px; height: 72px; }
 #tb-sprint { right: 10px; bottom: 96px; width: 66px; height: 66px; }
 .tb.small { right: 100px; bottom: 92px; width: 56px; height: 56px; font-size: 12px; }
-#tbtns-top { position: absolute; right: 12px; top: calc(70px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 8px; }
+#tbtns-top { position: absolute; right: 12px; top: calc(64px + env(safe-area-inset-top)); display: flex; flex-direction: row; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 60vw; }
 .tb.mini { position: static; width: auto; height: auto; border-radius: 12px; padding: 7px 10px; font-size: 12px; }
 body.touch #minimap { right: auto; left: 12px; bottom: auto; top: calc(80px + env(safe-area-inset-top)); width: 110px; height: 110px; }
 body.touch #objective { top: calc(200px + env(safe-area-inset-top)); }
@@ -125,3 +125,11 @@ body.touch #prompt { bottom: 40%; }
 #map-legend { padding: 8px 12px; }
 .bar { height: 8px; border-radius: 4px; background: #2b3e4b; overflow: hidden; margin-top: 6px; }
 .bar > div { height: 100%; background: linear-gradient(90deg, var(--teal), var(--marigold)); }
+body.touch #objective { left: 50%; transform: translateX(-50%); top: calc(6px + env(safe-area-inset-top)); width: min(360px, 44vw); padding: 5px 10px; }
+body.touch #obj-title { font-size: 13px; }
+body.touch #obj-text { font-size: 12px; }
+body.touch #obj-timer { font-size: 16px; margin-top: 1px; }
+body.touch #toasts { top: calc(92px + env(safe-area-inset-top)); width: min(440px, 50vw); }
+body.touch .toast { font-size: 13px; padding: 6px 10px; }
+body.touch #place { font-size: 16px; }
+body.touch #center-msg { font-size: 30px; }

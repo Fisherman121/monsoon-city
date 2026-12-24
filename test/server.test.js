@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import WebSocket from 'ws';
+
+const PORT = 18080 + Math.floor(Math.random() * 1000);
+
+function client() {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(`ws://localhost:${PORT}`);
+    const msgs = [];
+    ws.on('message', (d) => msgs.push(JSON.parse(d)));
+    ws.on('open', () => resolve({ ws, msgs, send: (m) => ws.send(JSON.stringify(m)) }));
+    ws.on('error', reject);
+  });
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('two players see each other, chat and ride together', async (t) => {
+  const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT) }, stdio: 'pipe' });
+  t.after(() => srv.kill());
+  await new Promise((r) => srv.stdout.on('data', (d) => String(d).includes('server on') && r()));
+  const a = await client();
+  const b = await client();
+  a.send({ t: 'hello', v: 3, name: 'Asha', color: '#ff0000', pid: 'a1' });
+  await wait(100);
+  b.send({ t: 'hello', v: 3, name: 'Bilal', color: '#00ff00', pid: 'b1' });
+  await wait(200);
+  const wa = a.msgs.find((m) => m.t === 'welcome');
+  const wb = b.msgs.find((m) => m.t === 'welcome');
+  assert.ok(wa && wb);
+  assert.equal(wb.players.length, 1);
+  assert.ok(a.msgs.find((m) => m.t === 'join' && m.p.name === 'Bilal'));
+  // a drives a scooter, b stands next to it
+  a.send({ t: 's', p: [1000, 20, 1000, 0, 2, 0, 7] });
+  b.send({ t: 's', p: [1020, 20, 1000, 0, 0, 0, 0] });
+  await wait(250);
+  const snap = b.msgs.filter((m) => m.t === 'snap').pop();
+  assert.ok(snap.s.find((s) => s[0] === wa.id && s[1] === 1000));
+  b.send({ t: 'chat', m: 'hello <there>' });
+  await wait(150);
+  assert.ok(a.msgs.find((m) => m.t === 'chat' && m.m === 'hello <there>'));
+  b.send({ t: 'seat', driver: wa.id });
+  await wait(150);
+  const seat = b.msgs.find((m) => m.t === 'seat');
+  assert.equal(seat.ok, true);
+  a.ws.close();
+  await wait(200);
+  assert.ok(b.msgs.find((m) => m.t === 'seatoff'));
+  assert.ok(b.msgs.find((m) => m.t === 'leave'));
+  b.ws.close();
+});

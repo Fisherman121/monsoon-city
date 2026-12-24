@@ -1,0 +1,1019 @@
+// Everything to do: XP and levels, daily challenges, interactive places,
+// jobs, races, rooftop runs, shells, viewpoints and the server's live rounds.
+import * as THREE from 'three';
+import {
+  genChunk, chunkOf, NCH, SHOP_NAMES, STATIONS, LANDMARKS, groundHeight, nearestRoadPoint, roadAt, DISTRICTS,
+  chunkInfo, terrainHeight, hash01, HALF, lineCoord, CHUNK,
+} from '../../shared/world.js';
+import { SHELLS, VIEWPOINTS, RACES, ROOF_RUNS, RELIEF_CAMP, ISLAND, TALLEST } from '../../shared/places.js';
+import { levelFromXp, rankName, ROUND_TYPES } from '../../shared/protocol.js';
+import { VEHICLES, makePerson, animatePerson, SKIN_TONES, HAIR } from './models.js';
+import { saveGame } from './save.js';
+import { el } from './ui.js';
+import { support } from './physics.js';
+
+const FOOD = /Sweets|Chai|Bakery|Dosa|Vada|Thali|Kulfi|Bhel|Lunch|Coffee|Coconut|Fry|Fish|Fruits|Spices/;
+const CLOTHES = /Textiles|Tailors|Rain Coat|Umbrella|Laundry|Beauty/;
+const PAINT = /Paints|Hardware|Electricals|Cycles/;
+
+const DAILY_POOL = [
+  { id: 'deliver', text: 'Finish 3 deliveries', goal: 3 },
+  { id: 'fare', text: 'Drop off 2 passengers', goal: 2 },
+  { id: 'shell', text: 'Find 2 shells', goal: 2 },
+  { id: 'air', text: 'Spend 4 seconds in the air in a vehicle', goal: 4 },
+  { id: 'train', text: 'Ride the train one stop', goal: 1 },
+  { id: 'round', text: 'Play 2 live rounds', goal: 2 },
+  { id: 'drift', text: 'Drift for 300 metres', goal: 300 },
+  { id: 'race', text: 'Finish a street race', goal: 1 },
+  { id: 'roof', text: 'Finish a rooftop run', goal: 1 },
+  { id: 'snack', text: 'Buy a snack from a shop', goal: 1 },
+  { id: 'explore', text: 'Discover 6 new areas', goal: 6 },
+  { id: 'wave', text: 'Wave at another player', goal: 1 },
+];
+
+export const UNLOCKS = [
+  { lvl: 2, kind: 'umbrella', value: '#c0392b', name: 'Red umbrella' },
+  { lvl: 3, kind: 'horn', value: 'tune', name: 'Musical horn' },
+  { lvl: 4, kind: 'umbrella', value: '#f1c40f', name: 'Sunflower umbrella' },
+  { lvl: 6, kind: 'paint', value: '#ff7eb6', name: 'Candy pink paint' },
+  { lvl: 8, kind: 'trail', value: '#2ec4b6', name: 'Teal turbo trail' },
+  { lvl: 10, kind: 'umbrella', value: '#8e44ad', name: 'Violet umbrella' },
+  { lvl: 12, kind: 'paint', value: '#39ff88', name: 'Neon green paint' },
+  { lvl: 15, kind: 'trail', value: '#f4a259', name: 'Marigold turbo trail' },
+  { lvl: 20, kind: 'paint', value: '#d4af37', name: 'Gold paint' },
+  { lvl: 25, kind: 'umbrella', value: '#d4af37', name: 'Golden umbrella' },
+  { lvl: 30, kind: 'trail', value: '#ff3b3b', name: 'Monsoon red trail' },
+];
+
+function dayKey(ms) {
+  return new Date(ms + 5.5 * 3600e3).toISOString().slice(0, 10); // days roll over at midnight IST
+}
+
+export class Activities {
+  constructor(game) {
+    this.game = game;
+    const s = game.save;
+    s.xp = s.xp || 0;
+    s.daily = s.daily || {};
+    this.job = null; // current job
+    this.round = null; // live round from the server
+    this.board = [];
+    this.beacons = new Map();
+    this.buffT = 0;
+    this.shellMeshes = new Map();
+    this.interactCache = null;
+    this.ensureDaily();
+    this.makeShellModel();
+    this.airTotal = 0;
+    this.driftAcc = 0;
+    this.carryMesh = null;
+  }
+
+  // ------------------------------------------------------------ xp & levels
+  totalXp() {
+    return this.game.save.xp || 0;
+  }
+  level() {
+    return levelFromXp(this.totalXp()).level;
+  }
+  xp(n, why) {
+    const s = this.game.save;
+    const before = this.level();
+    s.xp = (s.xp || 0) + Math.round(n);
+    const after = this.level();
+    this.game.net.send({ t: 'xp', n: Math.round(n), why: why || '' });
+    if (after > before) {
+      this.game.sound.play('level');
+      this.game.ui.center(`Level ${after}!`, 2500);
+      const unlocked = UNLOCKS.filter((u) => u.lvl > before && u.lvl <= after);
+      this.game.ui.toast(`You're now level ${after}: ${rankName(after)}.${unlocked.length ? ' Unlocked: ' + unlocked.map((u) => u.name).join(', ') + '.' : ''}`, 'good', 6000);
+      this.game.net.send({ t: 'lvl', lvl: after });
+    }
+    saveGame(s);
+  }
+
+  // ------------------------------------------------------------ daily challenges
+  ensureDaily() {
+    const s = this.game.save;
+    const key = dayKey(Date.now());
+    if (s.daily.key !== key) {
+      const seed = Number(key.replace(/-/g, ''));
+      const pool = [...DAILY_POOL];
+      const picks = [];
+      for (let i = 0; i < 3; i++) picks.push(pool.splice(Math.floor(hash01(seed, i) * pool.length), 1)[0].id);
+      s.daily = { key, ids: picks, prog: {}, done: [] };
+      saveGame(s);
+    }
+  }
+  bump(id, n = 1) {
+    this.ensureDaily();
+    const d = this.game.save.daily;
+    if (!d.ids.includes(id) || d.done.includes(id)) return;
+    d.prog[id] = (d.prog[id] || 0) + n;
+    const def = DAILY_POOL.find((x) => x.id === id);
+    if (d.prog[id] >= def.goal) {
+      d.done.push(id);
+      this.game.ui.toast(`Daily challenge done: ${def.text}!`, 'good', 5000);
+      this.game.sound.play('win');
+      this.xp(150, 'Daily challenge');
+      this.game.addMoney(500, 'challenge bonus');
+    }
+    saveGame(this.game.save);
+  }
+
+  // ------------------------------------------------------------ 3D markers
+  beacon(id, x, z, color = '#f4a259', y = null, h = 60) {
+    let b = this.beacons.get(id);
+    if (!b) {
+      const geo = new THREE.CylinderGeometry(2.2, 2.2, h, 16, 1, true);
+      geo.translate(0, h / 2, 0);
+      const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+      b = new THREE.Mesh(geo, mat);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.25, 6, 24), new THREE.MeshBasicMaterial({ color }));
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.4;
+      b.add(ring);
+      this.game.scene.add(b);
+      this.beacons.set(id, b);
+    }
+    b.position.set(x, y !== null ? y : groundHeight(x, z), z);
+    b.material.color.set(color);
+    return b;
+  }
+  clearBeacon(id) {
+    const b = this.beacons.get(id);
+    if (b) {
+      this.game.scene.remove(b);
+      b.geometry.dispose();
+      this.beacons.delete(id);
+    }
+  }
+  clearAllBeacons(prefix = '') {
+    for (const id of [...this.beacons.keys()]) if (id.startsWith(prefix)) this.clearBeacon(id);
+  }
+
+  makeShellModel() {
+    const g = new THREE.Group();
+    const shell = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.9, 7, 1), new THREE.MeshLambertMaterial({ color: '#ffd27a', emissive: '#a06a10', emissiveIntensity: 0.6, flatShading: true }));
+    shell.rotation.z = Math.PI / 2;
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.9, 10, 8), new THREE.MeshBasicMaterial({ color: '#fff1b8', transparent: true, opacity: 0.25, depthWrite: false }));
+    g.add(shell, glow);
+    this.shellProto = g;
+  }
+
+  // ------------------------------------------------------------ interactions
+  nearbyInteraction() {
+    const g = this.game;
+    const p = g.focus;
+    // live round claims are automatic, jobs first
+    if (this.job && this.job.interact) {
+      const it = this.job.interact(p);
+      if (it) return it;
+    }
+    const tr = g.trains.interaction(p);
+    if (tr) return tr;
+    // buildings close by
+    const cx = chunkOf(p.x), cz = chunkOf(p.z);
+    let best = null, bd = 3.2;
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++) {
+        const a = cx + i, b = cz + j;
+        if (a < 0 || b < 0 || a >= NCH || b >= NCH) continue;
+        const c = genChunk(a, b);
+        for (const bl of c.buildings) {
+          const dx = Math.max(Math.abs(p.x - bl.x) - bl.w / 2, 0);
+          const dz = Math.max(Math.abs(p.z - bl.z) - bl.d / 2, 0);
+          const d = Math.hypot(dx, dz);
+          if (d < bd) {
+            const onRoof = p.y > bl.top - 0.5 && d < 0.01;
+            const atBase = Math.abs(p.y - bl.ground) < 2.5;
+            if (onRoof && (bl.style === 'glass' || bl.style === 'tower' || bl.style === 'lighthouse' || bl.style === 'clocktower')) {
+              best = { b: bl, kind: 'down' };
+              bd = d;
+            } else if (atBase && d > 0.01) {
+              best = { b: bl, kind: 'base' };
+              bd = d;
+            }
+          }
+        }
+        for (const pr of c.props) {
+          if (pr.t !== 'busstop' && pr.t !== 'stall') continue;
+          const d = Math.hypot(p.x - pr.x, p.z - pr.z);
+          if (d < 3.5 && d < bd + 1) {
+            best = { prop: pr, kind: pr.t };
+            bd = d;
+          }
+        }
+      }
+    // landmarks
+    const wh = LANDMARKS.wheel;
+    if (Math.hypot(p.x - wh.x, p.z - wh.z) < 9) return { label: 'Ride the Big Wheel (₹50)', use: () => this.rideWheel() };
+    if (!best) return null;
+    if (best.kind === 'down') return { label: 'Take the stairs down', use: () => this.teleport(best.b.x + best.b.w / 2 + 2, best.b.z, null) };
+    if (best.kind === 'busstop') return { label: 'Take the bus (₹30)', use: () => this.busMenu() };
+    if (best.kind === 'stall') return { label: 'Buy a snack (₹20)', use: () => this.snack('Street stall') };
+    const b = best.b;
+    if (b.style === 'glass' || b.style === 'tower') return { label: 'Take the lift to the roof', use: () => this.lift(b) };
+    if (b.style === 'lighthouse') return { label: 'Climb the lighthouse', use: () => this.teleport(b.x + 2.6, b.z, b.top + 0.05) };
+    if (b.style === 'clocktower') return { label: 'Climb the clock tower', use: () => this.teleport(b.x + 4.2, b.z, b.top + 0.05) };
+    if (b.shop !== undefined && b.shop >= 0) {
+      const name = SHOP_NAMES[b.shop];
+      if (FOOD.test(name)) return { label: `${name}: buy a snack (₹30)`, use: () => this.snack(name) };
+      if (CLOTHES.test(name)) return { label: `${name}: change your look`, use: () => this.wardrobe(name) };
+      if (PAINT.test(name)) return { label: `${name}: browse`, use: () => this.browse(name, b) };
+      return { label: `${name}: browse`, use: () => this.browse(name, b) };
+    }
+    if (b.style === 'apartment' || b.style === 'old' || b.style === 'bungalow' || b.style === 'hut') {
+      return { label: 'Knock on the door', use: () => this.knock(b) };
+    }
+    return null;
+  }
+
+  teleport(x, z, y, platform = false) {
+    const g = this.game;
+    const fade = document.getElementById('fade');
+    fade.style.opacity = '1';
+    setTimeout(() => {
+      const w = g.walker;
+      w.pos.x = x;
+      w.pos.z = z;
+      w.pos.y = y !== null && y !== undefined ? y : support(x, z, 500);
+      w.vel = { x: 0, y: 0, z: 0 };
+      w.platformY = platform ? w.pos.y : null;
+      fade.style.opacity = '0';
+      this.checkViewpoints(true);
+    }, 350);
+  }
+
+  lift(b) {
+    this.game.sound.play('bell');
+    this.teleport(b.x, b.z, b.top + 0.05);
+    this.game.ui.toast('Top floor. Hold Jump while falling to open your umbrella and glide.', '', 5000);
+  }
+
+  snack(name) {
+    const g = this.game;
+    if (g.save.money < 30) {
+      g.ui.toast('Not enough money.', 'warn');
+      return;
+    }
+    g.addMoney(-30);
+    const treats = ['vada pav', 'cutting chai', 'masala dosa', 'kulfi', 'bhel', 'samosa', 'coconut water', 'pav bhaji', 'jalebi'];
+    const t = treats[Math.floor(Math.random() * treats.length)];
+    g.ui.toast(`${name}: one ${t}. You feel quick! Faster running and a full turbo for 90 seconds.`, 'good', 5000);
+    this.buffT = 90;
+    if (g.driving) g.driving.veh.boost = 1;
+    this.bump('snack');
+    g.sound.play('pickup');
+  }
+
+  wardrobe(name) {
+    const g = this.game;
+    const colors = ['#2e86de', '#e74c3c', '#27ae60', '#f39c12', '#8e44ad', '#16a085', '#e84393', '#f1c40f', '#ecf0f1', '#2d3436', '#ff7eb6', '#00b894'];
+    const cur = colors.indexOf(g.save.shirt);
+    const next = colors[(cur + 1) % colors.length];
+    g.save.shirt = next;
+    saveGame(g.save);
+    // rebuild the player model with the new shirt
+    const old = g.person;
+    const parent = old.parent;
+    const np = makePerson({ shirt: next, skin: old.userData.skin || SKIN_TONES[0], hair: HAIR[0], umbrella: this.umbrellaColor() });
+    np.position.copy(old.position);
+    np.rotation.copy(old.rotation);
+    parent.remove(old);
+    parent.add(np);
+    g.person = np;
+    g.ui.toast(`${name}: new shirt! Use it again for another colour. Other players see it next time you join.`, 'good');
+  }
+
+  umbrellaColor() {
+    const lvl = this.level();
+    const u = UNLOCKS.filter((x) => x.kind === 'umbrella' && x.lvl <= lvl).pop();
+    return u ? u.value : '#1b1b1b';
+  }
+
+  browse(name, b) {
+    const g = this.game;
+    const lines = [
+      'The shopkeeper says the rain will stop "any minute now". It will not.',
+      'A radio inside is playing cricket commentary. Someone is very unhappy about a dropped catch.',
+      'The owner offers you a free sample and a long story about his nephew.',
+      '"Card machine is not working, only cash," says the sign. It has said that since 2019.',
+      'A cat is asleep on the counter and refuses to move.',
+      'You get a discount for being "a regular". You have never been here before.',
+    ];
+    g.ui.toast(`${name}: ${lines[Math.floor(Math.random() * lines.length)]}`, '', 5500);
+    // sometimes the shop has a parcel that needs delivering
+    if (!this.job && Math.random() < 0.6) {
+      g.ui.toast('They have a parcel that needs delivering. Open your phone (Jobs) or press E again to take it.', 'good', 5000);
+      this.offer = { from: b, name };
+    }
+    if (this.offer && this.offer.from === b && this.offer.taken === false) this.startDelivery(b, name);
+    if (this.offer) this.offer.taken = false;
+  }
+
+  knock(b) {
+    const g = this.game;
+    if (this.job && this.job.type === 'delivery' && this.job.stage === 'drop' && this.job.to === b) return;
+    const replies = [
+      'Nobody answers. A dog barks somewhere upstairs.',
+      'An aunty opens the door, asks if you have eaten, and gives you a laddoo.',
+      'A kid answers, stares at you, and closes the door again.',
+      '"If it is about the water tank, talk to the society secretary."',
+      'Someone shouts "Coming!" and never comes.',
+    ];
+    const i = Math.floor(Math.random() * replies.length);
+    g.ui.toast(replies[i], '', 4500);
+    if (i === 1) {
+      this.buffT = Math.max(this.buffT, 30);
+      g.sound.play('pickup');
+    }
+  }
+
+  busMenu() {
+    const g = this.game;
+    g.ui.togglePhone(true);
+    g.ui.showTab('jobs');
+    const body = document.getElementById('phone-body');
+    body.innerHTML = '';
+    body.append(el('p', { class: 'small' }, 'Where to? The bus drops you at a stop in that area for ₹30.'));
+    const seen = new Set();
+    for (const d of DISTRICTS) {
+      if (seen.has(d.name)) continue;
+      seen.add(d.name);
+      body.append(el('div', { class: 'card' }, el('div', { class: 'row' }, el('h3', {}, d.name), el('button', { class: 'btn', onclick: () => {
+        if (g.save.money < 30) return g.ui.toast('Not enough money.', 'warn');
+        g.addMoney(-30);
+        g.ui.togglePhone(false);
+        const rp = nearestRoadPoint(d.x, d.z);
+        const x = rp ? rp.x + (rp.axis === 'v' ? 9 : 0) : d.x;
+        const z = rp ? rp.z + (rp.axis === 'h' ? 9 : 0) : d.z;
+        this.teleport(x, z, null);
+        g.ui.toast(`The bus drops you off in ${d.name}.`, 'good');
+      } }, 'Go'))));
+    }
+  }
+
+  rideWheel() {
+    const g = this.game;
+    if (g.save.money < 50) return g.ui.toast('Not enough money.', 'warn');
+    g.addMoney(-50);
+    const L = LANDMARKS.wheel;
+    g.person.visible = false;
+    g.shadow.visible = false;
+    let t = 0;
+    const pos = { x: L.x, y: 0, z: L.z };
+    const base = terrainHeight(L.x, L.z) + 22;
+    g.riding = {
+      vehicleLike: true,
+      camDist: 20,
+      yaw: Math.PI / 2,
+      speed: 0,
+      update(dt, inp) {
+        t += dt;
+        const a = t * 0.35;
+        pos.y = base - Math.cos(a) * 18;
+        pos.z = L.z + Math.sin(a) * 18;
+        g.focus = pos;
+        if (t > 18 || (inp.act && inp.act.enter && t > 2)) this.leave();
+      },
+      leave() {
+        g.riding = null;
+        g.person.visible = true;
+        g.walker.pos.x = L.x + 6;
+        g.walker.pos.z = L.z;
+        g.walker.pos.y = groundHeight(L.x + 6, L.z);
+        g.focus = g.walker.pos;
+      },
+    };
+    g.ui.toast('Enjoy the view!', 'good');
+  }
+
+  // ------------------------------------------------------------ jobs
+  startDelivery(fromBuilding, fromName) {
+    const g = this.game;
+    const p = g.focus;
+    // pick up point: given shop, or a shop near us
+    let from = fromBuilding, name = fromName;
+    if (!from) {
+      const shops = this.findBuildings(p, 450, (b) => b.shop !== undefined && b.shop >= 0);
+      if (!shops.length) return g.ui.toast('No shops nearby. Try the market or the old town.', 'warn');
+      from = shops[Math.floor(Math.random() * shops.length)];
+      name = SHOP_NAMES[from.shop];
+    }
+    // drop at a home 400 to 1400 m away
+    const homes = this.findBuildings(from, 1400, (b) => (b.style === 'apartment' || b.style === 'old' || b.style === 'bungalow') && Math.hypot(b.x - from.x, b.z - from.z) > 380);
+    if (!homes.length) return g.ui.toast('No addresses found nearby.', 'warn');
+    const to = homes[Math.floor(Math.random() * homes.length)];
+    const dist = Math.hypot(to.x - from.x, to.z - from.z);
+    const items = ['a tiffin box', 'a box of mangoes', 'medicines', 'a phone charger', 'wedding sweets', 'a raincoat', 'school books', 'a pressure cooker'];
+    const item = items[Math.floor(Math.random() * items.length)];
+    this.endJob();
+    const self = this;
+    this.job = {
+      type: 'delivery', stage: g.focus && Math.hypot(from.x - p.x, from.z - p.z) < 8 ? 'drop' : 'pick', from, to, name, item, dist,
+      time: null, pay: Math.round(90 + dist * 0.3),
+      interact(pp) {
+        const tgt = this.stage === 'pick' ? this.from : this.to;
+        const d = Math.hypot(Math.max(Math.abs(pp.x - tgt.x) - tgt.w / 2, 0), Math.max(Math.abs(pp.z - tgt.z) - tgt.d / 2, 0));
+        if (d > 4) return null;
+        if (this.stage === 'pick') return { label: `Collect ${this.item}`, use: () => self.deliveryStep() };
+        return { label: `Hand over ${this.item}`, use: () => self.deliveryStep() };
+      },
+    };
+    if (this.job.stage === 'drop') this.job.time = 35 + dist / 8;
+    g.ui.toast(`Delivery: ${item} from ${name}.`, 'good');
+    g.sound.play('pickup');
+    this.updateJobMarkers();
+  }
+
+  deliveryStep() {
+    const g = this.game;
+    const j = this.job;
+    if (!j) return;
+    if (j.stage === 'pick') {
+      j.stage = 'drop';
+      j.time = 35 + j.dist / 8;
+      g.sound.play('pickup');
+      g.ui.toast(`Got ${j.item}. Get it there before the timer runs out!`, 'good');
+      this.updateJobMarkers();
+    } else {
+      const rain = g.env.state.rain > 0.3;
+      const pay = Math.round(j.pay * (rain ? 1.5 : 1) + Math.max(0, j.time) * 2);
+      g.addMoney(pay, rain ? 'delivered in the rain' : 'delivered');
+      this.xp(50 + Math.round(j.dist / 40), 'Delivery');
+      g.save.stats.deliveries++;
+      this.bump('deliver');
+      g.sound.play('win');
+      this.endJob();
+    }
+  }
+
+  startFares() {
+    const g = this.game;
+    if (!g.driving || !VEHICLES[g.driving.type].taxi) return g.ui.toast('You need an auto or a car for fares.', 'warn');
+    this.endJob();
+    const self = this;
+    this.job = { type: 'fare', stage: 'find', count: 0 };
+    this.spawnFare();
+    g.ui.toast('Look for someone waving by the road (the marker on your map).', 'good');
+    void self;
+  }
+
+  spawnFare() {
+    const g = this.game;
+    const j = this.job;
+    const p = g.focus;
+    for (let tries = 0; tries < 30; tries++) {
+      const a = Math.random() * Math.PI * 2, d = 120 + Math.random() * 250;
+      const rp = nearestRoadPoint(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d);
+      if (!rp) continue;
+      const r = roadAt(rp.axis === 'v' ? rp.x + 1 : rp.x, rp.axis === 'h' ? rp.z + 1 : rp.z);
+      if (!r || r.w === 28) continue;
+      const off = r.w / 2 + 1.2;
+      const x = rp.axis === 'v' ? rp.x + off : rp.x, z = rp.axis === 'h' ? rp.z - off : rp.z;
+      if (terrainHeight(x, z) < 0.5) continue;
+      if (j.npc) g.scene.remove(j.npc);
+      const npc = makePerson({ shirt: ['#e74c3c', '#3498db', '#f39c12', '#9b59b6'][tries % 4], skin: SKIN_TONES[tries % 6], hair: HAIR[tries % 4] });
+      npc.position.set(x, groundHeight(x, z), z);
+      g.scene.add(npc);
+      j.npc = npc;
+      j.at = { x, z };
+      j.stage = 'find';
+      this.updateJobMarkers();
+      return;
+    }
+  }
+
+  updateFare(dt) {
+    const g = this.game;
+    const j = this.job;
+    if (!g.driving || !VEHICLES[g.driving.type].taxi) {
+      if (j.stage === 'ride') {
+        g.ui.toast('Your passenger got out. Fares cancelled.', 'warn');
+      }
+      this.endJob();
+      return;
+    }
+    const v = g.driving.veh;
+    if (j.npc && j.stage === 'find') animatePerson(j.npc, 'wave', 0, dt);
+    if (j.stage === 'find') {
+      const d = Math.hypot(v.pos.x - j.at.x, v.pos.z - j.at.z);
+      if (d < 7 && Math.abs(v.speed) < 2.5) {
+        g.scene.remove(j.npc);
+        j.npc = null;
+        // destination: a junction 500-1500 m away
+        for (let tries = 0; tries < 40; tries++) {
+          const a = Math.random() * Math.PI * 2, dd = 500 + Math.random() * 1000;
+          const rp = nearestRoadPoint(v.pos.x + Math.cos(a) * dd, v.pos.z + Math.sin(a) * dd);
+          if (rp && terrainHeight(rp.x, rp.z) > 0.5 && Math.abs(rp.x) < HALF - 300 && Math.abs(rp.z) < HALF - 300) {
+            j.dest = { x: rp.x, z: rp.z };
+            break;
+          }
+        }
+        if (!j.dest) return this.endJob();
+        j.stage = 'ride';
+        j.dist = Math.hypot(j.dest.x - v.pos.x, j.dest.z - v.pos.z);
+        j.time = 30 + j.dist / 9;
+        const lines = ['"Station, and quickly please, I am late."', '"Take the short cut, bhaiya."', '"Not the flyover, too much traffic."', '"Drive carefully, I have eggs."', '"Can you put on the meter?"'];
+        g.ui.toast(`Passenger: ${lines[Math.floor(Math.random() * lines.length)]}`, '', 4500);
+        g.sound.play('door');
+        this.updateJobMarkers();
+      }
+    } else if (j.stage === 'ride') {
+      j.time -= dt;
+      const d = Math.hypot(v.pos.x - j.dest.x, v.pos.z - j.dest.z);
+      if (d < 12 && Math.abs(v.speed) < 3) {
+        const pay = Math.round(60 + j.dist * 0.22 + Math.max(0, j.time) * 2);
+        g.addMoney(pay, 'fare');
+        this.xp(40 + Math.round(j.dist / 50), 'Fare');
+        g.save.stats.fares++;
+        this.bump('fare');
+        g.sound.play('cash');
+        j.count++;
+        j.dest = null;
+        this.spawnFare();
+      }
+      if (j.time < -30) {
+        g.ui.toast('Your passenger gave up and walked off.', 'warn');
+        j.dest = null;
+        this.spawnFare();
+      }
+    }
+  }
+
+  startCourse(kind, course) {
+    // street race or rooftop run: checkpoints in order, against the clock
+    const g = this.game;
+    this.endJob();
+    this.job = { type: kind, course, i: 0, t: 0, started: false };
+    const first = course.cps[0];
+    g.ui.waypoint = { x: first.x, z: first.z };
+    g.ui.toast(`${course.name}: go to the start marker.`, 'good');
+    this.updateJobMarkers();
+  }
+
+  updateCourse(dt) {
+    const g = this.game;
+    const j = this.job;
+    const p = g.focus;
+    const cp = j.course.cps[j.i];
+    const roof = j.type === 'roof';
+    if (roof && g.driving) {
+      g.ui.toast('Rooftop runs are on foot.', 'warn');
+      this.endJob();
+      return;
+    }
+    if (j.started) j.t += dt;
+    const near = Math.hypot(p.x - cp.x, p.z - cp.z) < (roof ? 5 : 16) && (!roof || p.y > cp.y - 1);
+    if (near) {
+      if (!j.started) {
+        j.started = true;
+        j.t = 0;
+        g.ui.center('GO!', 1000);
+        g.sound.play('go');
+      } else g.sound.play('checkpoint');
+      j.i++;
+      if (j.i >= j.course.cps.length) {
+        const best = g.save.best[j.course.id];
+        const tt = j.t;
+        const record = !best || tt < best;
+        if (record) g.save.best[j.course.id] = tt;
+        const par = j.course.par || (roof ? 45 : j.course.cps.length * 16);
+        const medal = tt < par * 0.8 ? 'Gold' : tt < par ? 'Silver' : 'Bronze';
+        g.ui.center(`${medal}! ${tt.toFixed(1)} s`, 3000);
+        g.sound.play('win');
+        g.addMoney(medal === 'Gold' ? 900 : medal === 'Silver' ? 600 : 350, `${j.course.name} (${medal})${record ? ', new best' : ''}`);
+        this.xp(medal === 'Gold' ? 160 : medal === 'Silver' ? 110 : 70, j.course.name);
+        if (roof) {
+          g.save.stats.runs++;
+          this.bump('roof');
+        } else {
+          g.save.stats.races++;
+          this.bump('race');
+        }
+        this.endJob();
+        return;
+      }
+      const n = j.course.cps[j.i];
+      g.ui.waypoint = { x: n.x, z: n.z };
+      this.updateJobMarkers();
+    }
+  }
+
+  endJob() {
+    const j = this.job;
+    if (j && j.npc) this.game.scene.remove(j.npc);
+    this.job = null;
+    this.clearAllBeacons('job');
+    this.game.ui.markers = this.game.ui.markers.filter((m) => !m.kind || !m.kind.startsWith('job'));
+    if (!this.round || this.round.phase !== 'live') this.game.ui.objective(null);
+    this.game.ui.waypoint = null;
+  }
+
+  updateJobMarkers() {
+    const g = this.game;
+    const j = this.job;
+    this.clearAllBeacons('job');
+    g.ui.markers = g.ui.markers.filter((m) => !m.kind || !m.kind.startsWith('job'));
+    if (!j) return;
+    let t = null;
+    if (j.type === 'delivery') t = j.stage === 'pick' ? j.from : j.to;
+    else if (j.type === 'fare') t = j.stage === 'find' ? j.at : j.dest;
+    else if (j.type === 'race' || j.type === 'roof') t = j.course.cps[j.i];
+    if (t) {
+      const y = j.type === 'roof' ? t.y : null;
+      this.beacon('job', t.x, t.z, '#f4a259', y);
+      g.ui.markers.push({ x: t.x, z: t.z, color: '#f4a259', kind: 'job', label: 'Job' });
+      if (j.type === 'race' || j.type === 'roof') {
+        const n2 = j.course.cps[j.i + 1];
+        if (n2) this.beacon('job2', n2.x, n2.z, '#ffffff', j.type === 'roof' ? n2.y : null, 30);
+      }
+    }
+  }
+
+  findBuildings(p, radius, test) {
+    const out = [];
+    const r = Math.ceil(radius / CHUNK);
+    const cx = chunkOf(p.x), cz = chunkOf(p.z);
+    for (let i = -r; i <= r; i++)
+      for (let j = -r; j <= r; j++) {
+        const a = cx + i, b = cz + j;
+        if (a < 0 || b < 0 || a >= NCH || b >= NCH) continue;
+        for (const bl of genChunk(a, b).buildings) if (test(bl) && Math.hypot(bl.x - p.x, bl.z - p.z) < radius) out.push(bl);
+      }
+    return out;
+  }
+
+  // ------------------------------------------------------------ events from the player
+  onEnter(ent) {
+    if (this.job && this.job.type === 'roof') this.endJob();
+    void ent;
+  }
+  onExit() {}
+  onLand(air) {
+    const g = this.game;
+    if (air > 1.2) {
+      const pay = Math.round(air * 60);
+      g.ui.toast(`Big air: ${air.toFixed(1)} seconds!`, 'good', 2200);
+      g.addMoney(pay);
+      this.xp(Math.round(air * 12), 'Stunt');
+    }
+    this.bump('air', air);
+  }
+  onTrainRide() {
+    this.bump('train');
+    this.xp(25, 'Train ride');
+  }
+  onBumpPed() {
+    this.game.ui.toast('Watch where you are going!', 'warn', 1500);
+  }
+  onCrashTraffic() {}
+
+  // ------------------------------------------------------------ shells & viewpoints
+  updateShells() {
+    const g = this.game;
+    const p = g.focus;
+    const found = new Set(g.save.finds);
+    for (const s of SHELLS) {
+      const d = Math.hypot(s.x - p.x, s.z - p.z);
+      const have = this.shellMeshes.get(s.id);
+      if (d < 160 && !found.has(s.id)) {
+        if (!have) {
+          const m = this.shellProto.clone();
+          m.position.set(s.x, s.y, s.z);
+          g.scene.add(m);
+          this.shellMeshes.set(s.id, m);
+        }
+        if (d < 2.2 && Math.abs(p.y + 0.8 - s.y) < 2.2) {
+          g.save.finds.push(s.id);
+          g.sound.play('shell');
+          g.ui.center('Golden shell!', 1500);
+          g.addMoney(400, `shell ${g.save.finds.length}/100`);
+          this.xp(30, 'Shell');
+          this.bump('shell');
+          const m = this.shellMeshes.get(s.id);
+          g.scene.remove(m);
+          this.shellMeshes.delete(s.id);
+          if (g.save.finds.length % 10 === 0) {
+            g.addMoney(2000, `for every 10 shells`);
+            this.xp(200, 'Shell set');
+          }
+        }
+      } else if (have && (d > 200 || found.has(s.id))) {
+        g.scene.remove(have);
+        this.shellMeshes.delete(s.id);
+      }
+    }
+    const tt = performance.now() / 1000;
+    for (const m of this.shellMeshes.values()) {
+      m.rotation.y = tt * 1.5;
+      m.children[1].scale.setScalar(1 + Math.sin(tt * 3) * 0.12);
+    }
+  }
+
+  checkViewpoints(force) {
+    const g = this.game;
+    const p = g.focus;
+    for (const v of VIEWPOINTS) {
+      if (g.save.views.includes(v.id)) continue;
+      const near = Math.hypot(v.x - p.x, v.z - p.z) < (v.id === 'mast' || v.id.startsWith('peak') || v.id === 'island' ? 20 : 12);
+      if (near && p.y > v.y - 3) {
+        g.save.views.push(v.id);
+        g.ui.center(v.name, 2500);
+        g.ui.toast('Viewpoint found! Take a look around.', 'good');
+        g.sound.play('win');
+        g.addMoney(750, 'viewpoint');
+        this.xp(120, 'Viewpoint');
+        saveGame(g.save);
+      }
+    }
+    void force;
+  }
+
+  // ------------------------------------------------------------ live rounds (server)
+  onRound(r) {
+    const g = this.game;
+    const prev = this.round;
+    this.round = r;
+    const def = ROUND_TYPES[r.type];
+    if (r.phase === 'announce' && (!prev || prev.id !== r.id || prev.phase !== 'announce')) {
+      g.ui.center(def.name, 2600);
+      g.ui.toast(`Live round in ${Math.round((r.ends - g.now()) / 1000)} s: ${def.name}. ${def.desc}`, 'good', 7000);
+      g.sound.play('count');
+    }
+    if (r.phase === 'live' && (!prev || prev.phase !== 'live' || prev.id !== r.id)) {
+      g.ui.center('GO!', 1200);
+      g.sound.play('go');
+      this.myCp = 0;
+      this.bump('round');
+    }
+    if (r.phase === 'results') {
+      this.clearAllBeacons('round');
+      g.ui.markers = g.ui.markers.filter((m) => m.kind !== 'round');
+      const top = (r.results || []).slice(0, 5).map((x, i) => `${i + 1}. ${x.name} (${x.score})`).join('   ');
+      g.ui.toast(top ? `${def.name} results: ${top}` : `${def.name} is over.`, 'good', 8000);
+      if (this.carryMesh) {
+        g.scene.remove(this.carryMesh);
+        this.carryMesh = null;
+      }
+    }
+    if (r.phase === 'idle') {
+      this.clearAllBeacons('round');
+      g.ui.markers = g.ui.markers.filter((m) => m.kind !== 'round');
+    }
+  }
+
+  onNet(m) {
+    const g = this.game;
+    if (m.t === 'round') this.onRound(m.r);
+    else if (m.t === 'rxp') {
+      if (m.money) g.addMoney(m.money, m.why);
+      if (m.xp) this.xp(m.xp, m.why);
+      if (m.rank === 1) g.sound.play('win');
+    } else if (m.t === 'board') this.board = m.board;
+    else if (m.t === 'rmsg') g.ui.toast(m.m, m.kind || '', 3500);
+  }
+
+  updateRound(dt) {
+    const g = this.game;
+    const r = this.round;
+    if (!r || r.phase === 'idle') return;
+    const now = g.now();
+    const left = Math.max(0, (r.ends - now) / 1000);
+    const def = ROUND_TYPES[r.type];
+    const me = g.net.id;
+    const p = g.focus;
+    if (r.phase === 'announce') {
+      if (!this.job) g.ui.objective({ title: `Next: ${def.name}`, text: def.desc, time: left });
+      return;
+    }
+    if (r.phase !== 'live') return;
+    const score = r.scores && r.scores[me] ? r.scores[me] : 0;
+    let text = '';
+    g.ui.markers = g.ui.markers.filter((m) => m.kind !== 'round');
+    if (r.type === 'chor') {
+      const thief = r.thief;
+      if (thief === me) text = 'You have the loot! Keep away from everyone.';
+      else {
+        const t = g.net.players.get(thief);
+        text = t ? `Catch ${t.name}! Get close to tag them.` : 'Find the thief!';
+        if (t) {
+          this.beacon('round', t.x, t.z, '#e5584f', t.y, 40);
+          g.ui.markers.push({ x: t.x, z: t.z, color: '#e5584f', kind: 'round', label: 'Thief' });
+          if (Math.hypot(t.x - p.x, t.z - p.z) < 4 && Math.abs(t.y - p.y) < 3 && (!this.tagCd || now > this.tagCd)) {
+            g.net.send({ t: 'rtag', target: thief });
+            this.tagCd = now + 1000;
+          }
+        }
+      }
+    } else if (r.type === 'parcel') {
+      if (r.holder === me) text = 'You have the parcel! Keep it away from everyone.';
+      else if (r.holder) {
+        const h = g.net.players.get(r.holder);
+        text = h ? `${h.name} has the parcel. Bump into them to steal it.` : 'Someone has the parcel.';
+        if (h) {
+          this.beacon('round', h.x, h.z, '#f4d35e', h.y, 40);
+          g.ui.markers.push({ x: h.x, z: h.z, color: '#f4d35e', kind: 'round', label: 'Parcel' });
+          if (Math.hypot(h.x - p.x, h.z - p.z) < 4 && Math.abs(h.y - p.y) < 3 && (!this.tagCd || now > this.tagCd)) {
+            g.net.send({ t: 'rclaim' });
+            this.tagCd = now + 800;
+          }
+        }
+      } else if (r.pos) {
+        text = 'The parcel has dropped! Grab it.';
+        this.beacon('round', r.pos.x, r.pos.z, '#f4d35e', null, 80);
+        g.ui.markers.push({ x: r.pos.x, z: r.pos.z, color: '#f4d35e', kind: 'round', label: 'Parcel' });
+        if (Math.hypot(r.pos.x - p.x, r.pos.z - p.z) < 5 && (!this.tagCd || now > this.tagCd)) {
+          g.net.send({ t: 'rclaim' });
+          this.tagCd = now + 800;
+        }
+      }
+    } else if (r.type === 'race') {
+      const cps = r.cps || [];
+      const i = (r.prog && r.prog[me]) || 0;
+      if (i < cps.length) {
+        const c = cps[i];
+        text = `Checkpoint ${i + 1} of ${cps.length}`;
+        this.beacon('round', c.x, c.z, '#2ec4b6', null, 80);
+        g.ui.markers.push({ x: c.x, z: c.z, color: '#2ec4b6', kind: 'round', label: 'Checkpoint' });
+        if (cps[i + 1]) this.beacon('round2', cps[i + 1].x, cps[i + 1].z, '#ffffff', null, 30);
+        else this.clearBeacon('round2');
+        if (Math.hypot(c.x - p.x, c.z - p.z) < 16 && this.myCp <= i) {
+          this.myCp = i + 1;
+          g.net.send({ t: 'rcp', i });
+          g.sound.play('checkpoint');
+        }
+      } else {
+        text = 'Finished! Waiting for the others.';
+        this.clearAllBeacons('round');
+      }
+    } else if (r.type === 'treasure') {
+      if (r.pos) {
+        const exact = r.exact;
+        text = exact ? 'The chest is marked. Get there first!' : 'The chest is somewhere inside the circle.';
+        this.beacon('round', r.pos.x, r.pos.z, '#f4d35e', null, exact ? 120 : 20);
+        g.ui.markers.push({ x: r.pos.x, z: r.pos.z, color: '#f4d35e', kind: 'round', label: exact ? 'Chest' : 'Search area' });
+        if (exact && Math.hypot(r.pos.x - p.x, r.pos.z - p.z) < 6 && (!this.tagCd || now > this.tagCd)) {
+          g.net.send({ t: 'rclaim' });
+          this.tagCd = now + 800;
+        }
+      }
+    } else if (r.type === 'flood') {
+      const carrying = r.carry && r.carry[me];
+      if (carrying) {
+        text = 'Take them to the relief camp at Lal Maidan.';
+        this.beacon('round', RELIEF_CAMP.x, RELIEF_CAMP.z, '#2ec4b6', null, 80);
+        g.ui.markers.push({ x: RELIEF_CAMP.x, z: RELIEF_CAMP.z, color: '#2ec4b6', kind: 'round', label: 'Relief camp' });
+        if (Math.hypot(RELIEF_CAMP.x - p.x, RELIEF_CAMP.z - p.z) < 25 && (!this.tagCd || now > this.tagCd)) {
+          g.net.send({ t: 'rdrop' });
+          this.tagCd = now + 800;
+        }
+      } else {
+        text = 'Pick up people stranded by the flood.';
+        let nearest = null, nd = Infinity;
+        for (const s of r.people || []) {
+          const d = Math.hypot(s.x - p.x, s.z - p.z);
+          if (d < nd) {
+            nd = d;
+            nearest = s;
+          }
+        }
+        this.clearAllBeacons('round');
+        for (const s of (r.people || []).slice(0, 12)) {
+          g.ui.markers.push({ x: s.x, z: s.z, color: '#ff9f1c', kind: 'round', r: 4 });
+        }
+        if (nearest) {
+          this.beacon('round', nearest.x, nearest.z, '#ff9f1c', null, 50);
+          if (nd < 6 && (!this.tagCd || now > this.tagCd)) {
+            g.net.send({ t: 'rpick', id: nearest.id });
+            this.tagCd = now + 800;
+          }
+        }
+      }
+    }
+    if (!this.job) g.ui.objective({ title: `${def.name} · your score ${score}`, text, time: left });
+  }
+
+  // ------------------------------------------------------------ per frame
+  update(dt, t, weather) {
+    const g = this.game;
+    if (this.buffT > 0) {
+      this.buffT -= dt;
+      g.walker.buff = true;
+    } else g.walker.buff = false;
+    const j = this.job;
+    if (j) {
+      if (j.type === 'delivery') {
+        if (j.time !== null) {
+          j.time -= dt;
+          if (j.time <= 0) {
+            g.ui.toast('Too late! The customer cancelled the order.', 'warn');
+            g.sound.play('fail');
+            this.endJob();
+          }
+        }
+        if (this.job) g.ui.objective({ title: j.stage === 'pick' ? 'Delivery: pick up' : 'Delivery: drop off', text: j.stage === 'pick' ? `Collect ${j.item} from ${j.name}` : `Bring ${j.item} to the marked door`, time: j.time });
+      } else if (j.type === 'fare') {
+        this.updateFare(dt);
+        if (this.job) g.ui.objective({ title: 'Fares', text: this.job.stage === 'find' ? 'Pick up the waving passenger (stop next to them)' : 'Drive to the marker and stop', time: this.job.stage === 'ride' ? this.job.time : null, extra: `${this.job.count} dropped off` });
+      } else if (j.type === 'race' || j.type === 'roof') {
+        this.updateCourse(dt);
+        if (this.job) g.ui.objective({ title: j.course.name, text: j.started ? `Checkpoint ${j.i} of ${j.course.cps.length - 1}` : 'Go to the start marker', time: j.started ? j.t : null });
+      }
+    }
+    this.updateRound(dt);
+    // drift and air for challenges
+    if (g.driving) {
+      const v = g.driving.veh;
+      if (v.drift > 3 && !v.airborne) {
+        this.driftAcc += Math.abs(v.speed) * dt;
+        if (this.driftAcc > 10) {
+          this.bump('drift', this.driftAcc);
+          this.driftAcc = 0;
+        }
+      }
+    }
+    if (!this.slowT || t - this.slowT > 400) {
+      this.slowT = t;
+      this.updateShells();
+      this.checkViewpoints();
+      this.updateJobMarkers2();
+    }
+    // spin shells every frame
+    const tt = performance.now() / 1000;
+    for (const m of this.shellMeshes.values()) m.rotation.y = tt * 1.5;
+    for (const b of this.beacons.values()) b.children[0].rotation.z = tt;
+    void weather;
+  }
+
+  updateJobMarkers2() {
+    // keep fare passenger marker fresh
+    if (this.job && this.job.type === 'fare') this.updateJobMarkers();
+  }
+
+  // ------------------------------------------------------------ phone pages
+  jobsPage(body) {
+    const g = this.game;
+    const r = this.round;
+    if (r && r.phase !== 'idle') {
+      const def = ROUND_TYPES[r.type];
+      const left = Math.max(0, Math.round((r.ends - g.now()) / 1000));
+      body.append(el('div', { class: 'card' }, el('h3', {}, `Live round: ${def.name}`), el('p', {}, `${def.desc} ${r.phase === 'announce' ? `Starts in ${left} s.` : r.phase === 'live' ? `${left} s left.` : 'Results are in.'}`)));
+    } else if (r && r.next) {
+      const left = Math.max(0, Math.round((r.next - g.now()) / 1000));
+      body.append(el('div', { class: 'card' }, el('h3', {}, 'Next live round'), el('p', {}, `Starts in about ${left} s. Everyone online plays.`)));
+    }
+    if (this.job) {
+      body.append(el('div', { class: 'card' }, el('div', { class: 'row' }, el('h3', {}, 'Current job'), el('button', { class: 'btn alt', onclick: () => { this.endJob(); g.ui.refreshPhone(); } }, 'Quit'))));
+    }
+    const card = (title, desc, btn, fn, disabled) => {
+      const c = el('div', { class: 'card' });
+      c.append(el('div', { class: 'row' }, el('h3', {}, title), el('button', { class: 'btn', disabled: !!disabled, onclick: () => { g.ui.togglePhone(false); fn(); } }, btn)), el('p', {}, desc));
+      body.append(c);
+    };
+    card('Delivery', 'Collect a parcel from a shop and bring it to a door before time runs out. Pays 1.5x in the rain.', 'Start', () => this.startDelivery());
+    const taxi = g.driving && VEHICLES[g.driving.type].taxi;
+    card('Fares', 'Pick up people waving by the road and drive them where they need to go. Needs an auto or a car.', 'Start', () => this.startFares(), !taxi);
+    body.append(el('h3', { style: 'margin:14px 0 6px' }, 'Street races'));
+    for (const race of RACES) {
+      const best = g.save.best[race.id];
+      card(race.name, `${race.cps.length - 1} checkpoints.${best ? ` Your best: ${best.toFixed(1)} s.` : ''}`, 'Race', () => this.startCourse('race', race));
+    }
+    body.append(el('h3', { style: 'margin:14px 0 6px' }, 'Rooftop runs (on foot)'));
+    for (const run of ROOF_RUNS) {
+      const best = g.save.best[run.id];
+      card(run.name, `Climb the ladder at the start and jump roof to roof.${best ? ` Your best: ${best.toFixed(1)} s.` : ''}`, 'Run', () => this.startCourse('roof', run));
+    }
+  }
+
+  progressPage(body) {
+    const g = this.game;
+    const s = g.save;
+    const L = levelFromXp(this.totalXp());
+    body.append(el('div', { class: 'card' },
+      el('div', { class: 'row' }, el('h3', {}, `Level ${L.level} · ${rankName(L.level)}`), el('span', { class: 'small' }, `${this.totalXp().toLocaleString('en-IN')} XP`)),
+      el('div', { class: 'bar' }, el('div', { style: `width:${Math.round((L.into / L.need) * 100)}%` })),
+      el('p', { style: 'margin-top:6px' }, `${L.need - L.into} XP to level ${L.level + 1}.`)));
+    this.ensureDaily();
+    const dc = el('div', { class: 'card' }, el('h3', {}, 'Today’s challenges'));
+    for (const id of s.daily.ids) {
+      const def = DAILY_POOL.find((x) => x.id === id);
+      const prog = Math.min(def.goal, Math.floor(s.daily.prog[id] || 0));
+      const done = s.daily.done.includes(id);
+      dc.append(el('div', { class: 'row', style: 'margin:6px 0' }, el('span', {}, (done ? '✔ ' : '') + def.text), el('span', { class: 'small' }, `${prog}/${def.goal}`)));
+    }
+    dc.append(el('p', { class: 'small', style: 'margin:6px 0 0' }, 'Each one pays 150 XP and ₹500. New ones at midnight.'));
+    body.append(dc);
+    body.append(el('div', { class: 'card' }, el('h3', {}, 'Exploring'),
+      el('p', {}, `${s.finds.length}/100 golden shells · ${s.views.length}/${VIEWPOINTS.length} viewpoints · ${g.exploredCount()}/${g.landChunks} areas`),
+      el('p', { class: 'small' }, 'Shells hide on rooftops, beaches, hilltops, station roofs, by the creek and on the island out at sea.')));
+    const un = el('div', { class: 'card' }, el('h3', {}, 'Unlocks'));
+    for (const u of UNLOCKS) un.append(el('div', { class: 'row', style: 'margin:4px 0' }, el('span', {}, (L.level >= u.lvl ? '✔ ' : '') + u.name), el('span', { class: 'small' }, `Level ${u.lvl}`)));
+    body.append(un);
+    const st = s.stats;
+    body.append(el('div', { class: 'card' }, el('h3', {}, 'Stats'), el('p', {}, `Deliveries ${st.deliveries} · Fares ${st.fares} · Races ${st.races} · Rooftop runs ${st.runs} · Train rides ${st.trainRides}`)));
+  }
+}
+
+export { ISLAND, TALLEST, lineCoord, chunkInfo };

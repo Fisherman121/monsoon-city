@@ -1,0 +1,10 @@
+{
+  "name": "Monsoon City",
+  "short_name": "Monsoon City",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0c151c",
+  "theme_color": "#11202b",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

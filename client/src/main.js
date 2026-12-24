@@ -1,0 +1,767 @@
+// Monsoon City: boot, game loop, player and vehicles.
+import * as THREE from 'three';
+import {
+  SPAWN, HALF, NCH, chunkOf, chunkInfo, genChunk, groundHeight, nearestRoadPoint, roadAt, terrainHeight,
+  DISTRICTS, LANDMARKS, lineCoord, coastX, hash01, CHUNK, chunkMin,
+} from '../../shared/world.js';
+import { weatherAt } from '../../shared/weather.js';
+import { ChunkManager } from './chunks.js';
+import { Environment } from './env.js';
+import { FollowCam } from './camera.js';
+import { Input } from './input.js';
+import { UI, el } from './ui.js';
+import { MapImage } from './mapdraw.js';
+import { makePerson, animatePerson, makeVehicle, VEHICLES, VEHICLE_ORDER, PAINTS, SKIN_TONES, HAIR } from './models.js';
+import { Walker, Vehicle, support, wrapAngle } from './physics.js';
+import { loadSave, saveGame, exploredSet, exploredStore } from './save.js';
+import { makeBlob } from './textures.js';
+import { Trains } from './trains.js';
+import { Traffic } from './traffic.js';
+import { Net } from './net.js';
+import { Sound } from './audio.js';
+import { Activities } from './activities.js';
+
+const $ = (id) => document.getElementById(id);
+
+// ------------------------------------------------------------------ quality
+function pickQuality(choice) {
+  const touch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  const mem = navigator.deviceMemory || 4;
+  const cores = navigator.hardwareConcurrency || 4;
+  let q = choice;
+  if (q === 'auto') q = touch ? (mem >= 6 && cores >= 8 ? 'medium' : 'low') : 'high';
+  const dpr = window.devicePixelRatio || 1;
+  const P = {
+    low: { name: 'low', near: 2, far: 4, groundTex: 128, terrainSeg: 12, maxPR: Math.min(dpr, 1), minPR: 0.55, rainDrops: 1400, aniso: 1, aa: false, traffic: 10, peds: 10 },
+    medium: { name: 'medium', near: 3, far: 5, groundTex: 256, terrainSeg: 16, maxPR: Math.min(dpr, 1.35), minPR: 0.65, rainDrops: 2600, aniso: 2, aa: false, traffic: 16, peds: 18 },
+    high: { name: 'high', near: 3, far: 7, groundTex: 256, terrainSeg: 20, maxPR: Math.min(dpr, 2), minPR: 0.75, rainDrops: 4500, aniso: 4, aa: true, traffic: 26, peds: 30 },
+  };
+  return P[q];
+}
+
+// ------------------------------------------------------------------ game
+class Game {
+  constructor() {
+    this.save = loadSave();
+    this.canvas = $('game');
+    this.input = new Input(this.canvas, $('touch'));
+    if (this.input.touch) document.body.classList.add('touch');
+    this.clock = new THREE.Clock();
+    this.timeOffset = 0; // server time - local time
+    this.vehicles = [];
+    this.focus = { x: SPAWN.x, y: 0, z: SPAWN.z };
+    this.playerFacing = 0;
+    this.explored = exploredSet(this.save);
+    this.mapLabels = [];
+    this.mapPins = [];
+    this.setupTitle();
+  }
+
+  now() {
+    return Date.now() + this.timeOffset;
+  }
+
+  // ---------------------------------------------------------------- title
+  setupTitle() {
+    const s = this.save;
+    const name = $('name');
+    name.value = s.name || 'Rider' + Math.floor(100 + Math.random() * 900);
+    const sw = $('shirts');
+    const colors = ['#2e86de', '#e74c3c', '#27ae60', '#f39c12', '#8e44ad', '#16a085', '#e84393', '#f1c40f', '#ecf0f1', '#2d3436'];
+    for (const c of colors) {
+      const b = el('button', { class: 'swatch' + (c === s.shirt ? ' on' : ''), style: `background:${c}`, title: c });
+      b.addEventListener('click', () => {
+        s.shirt = c;
+        sw.querySelectorAll('.swatch').forEach((x) => x.classList.toggle('on', x === b));
+      });
+      sw.appendChild(b);
+    }
+    $('quality').value = s.quality || 'auto';
+    // start connecting early so the first round is quick
+    this.net = new Net(this);
+    this.net.connect();
+    $('play').addEventListener('click', () => this.start());
+    name.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') this.start();
+    });
+  }
+
+  async start() {
+    if (this.started) return;
+    this.started = true;
+    const s = this.save;
+    s.name = ($('name').value || '').trim().slice(0, 16) || 'Rider';
+    s.quality = $('quality').value;
+    saveGame(s, true);
+    $('title').classList.add('hidden');
+    $('loading').classList.remove('hidden');
+    await new Promise((r) => setTimeout(r, 30));
+    this.sound = new Sound(this);
+    this.sound.unlock();
+    this.init();
+  }
+
+  init() {
+    const q = (this.quality = pickQuality(this.save.quality || 'auto'));
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: q.aa, powerPreference: 'high-performance' });
+    this.pr = q.maxPR;
+    this.renderer.setPixelRatio(this.pr);
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.3, q.far * 128 + 2600);
+    window.addEventListener('resize', () => this.resize());
+    this.chunks = new ChunkManager(this.scene, q);
+    this.env = new Environment(this.scene, q);
+    this.cam = new FollowCam(this.camera);
+    this.ui = new UI(this);
+    this.mapImg = new MapImage(q.name === 'low' ? 1024 : 2048);
+    this.blobTex = makeBlob();
+    this.landChunks = 0;
+    for (let i = 0; i < NCH; i++) for (let j = 0; j < NCH; j++) if (chunkInfo(i, j).land) this.landChunks++;
+    for (const d of DISTRICTS) {
+      if (!this.mapLabels.find((l) => l.name === d.name)) this.mapLabels.push({ name: d.name, x: d.x, z: d.z });
+    }
+    this.mapLabels.push({ name: 'Kinara Beach', x: coastX(-500) + 60, z: -500, color: '#ffe7b0' });
+    for (const L of Object.values(LANDMARKS)) this.mapPins.push({ x: L.x, z: L.z, color: '#e5584f', label: L.name });
+
+    // player
+    const s = this.save;
+    const seed = Math.floor(hash01(s.playerId.length, s.playerId.charCodeAt(0) || 1) * 1000);
+    this.person = makePerson({ shirt: s.shirt, skin: SKIN_TONES[seed % SKIN_TONES.length], hair: HAIR[seed % HAIR.length], umbrella: '#1b1b1b' });
+    this.scene.add(this.person);
+    this.shadow = this.makeShadow(1.2);
+    const start = this.findSpawn();
+    this.walker = new Walker(start.x, groundHeight(start.x, start.z), start.z);
+    this.cam.yaw = start.yaw || 0;
+    this.focus = this.walker.pos;
+    this.driving = null; // vehicle entity
+    this.riding = null; // passenger of a remote player / train
+
+    this.trains = new Trains(this);
+    this.traffic = new Traffic(this);
+    this.activities = new Activities(this);
+    this.ui.money(s.money);
+    this.setupPhone();
+
+    // pre-build what's around the spawn point before showing anything
+    this.chunks.update(start.x, start.z);
+    let guard = 0;
+    while (this.chunks.queue.length && guard++ < 80) this.chunks.pump(1000);
+    this.mapImg.pump(40);
+
+    $('loading').classList.add('hidden');
+    $('hud').classList.remove('hidden');
+    if (this.input.touch) $('touch').classList.remove('hidden');
+    this.input.wantLock = !this.input.touch;
+    this.net.join();
+    this.ui.toast(`Welcome to Monsoon City, ${s.name}!`, 'good', 4500);
+    if (!this.input.touch) this.ui.toast('Click the game to look around with the mouse. P opens your phone.', '', 6000);
+    else this.ui.toast('Left thumb to move, swipe right side to look. Phone button for jobs and vehicles.', '', 6000);
+    this.lastFrame = performance.now();
+    this.frameTimes = [];
+    this.renderer.setAnimationLoop(() => this.frame());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) saveGame(this.save, true);
+    });
+    window.addEventListener('beforeunload', () => saveGame(this.save, true));
+  }
+
+  findSpawn() {
+    // start beside the market, facing the street
+    const rp = nearestRoadPoint(SPAWN.x, SPAWN.z);
+    const x = rp ? rp.x + (rp.axis === 'v' ? 8.5 : 0) : SPAWN.x;
+    const z = rp ? rp.z + (rp.axis === 'h' ? 8.5 : 0) : SPAWN.z;
+    return { x, z, yaw: Math.PI };
+  }
+
+  makeShadow(size) {
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(size, size),
+      new THREE.MeshBasicMaterial({ map: this.blobTex, transparent: true, depthWrite: false }),
+    );
+    m.rotation.x = -Math.PI / 2;
+    m.renderOrder = 2;
+    this.scene.add(m);
+    return m;
+  }
+
+  resize() {
+    this.camera.aspect = window.innerWidth / window.innerHeight;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+  }
+
+  releasePointer() {
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+
+  // ---------------------------------------------------------------- vehicles
+  spawnVehicle(type, x, z, yaw, opts = {}) {
+    const paint = opts.paint || this.save.paint[type] || PAINTS[Math.floor(hash01(Math.floor(x), Math.floor(z)) * PAINTS.length)];
+    const v = new Vehicle(type, x, z, yaw);
+    const ground = support(x, z, groundHeight(x, z) + 1);
+    v.pos.y = VEHICLES[type].boat ? Math.max(ground, this.env.state.water - 0.15) : ground;
+    const mesh = makeVehicle(type, paint);
+    this.scene.add(mesh);
+    const ent = { veh: v, mesh, type, paint, kind: opts.kind || 'parked', id: opts.id || 'v' + Math.random().toString(36).slice(2, 8), key: opts.key, shadow: this.makeShadow(Math.max(2, VEHICLES[type].len * 1.2)) };
+    this.vehicles.push(ent);
+    this.syncVehicleMesh(ent, 0);
+    return ent;
+  }
+
+  removeVehicle(ent) {
+    this.scene.remove(ent.mesh);
+    this.scene.remove(ent.shadow);
+    ent.mesh.traverse((o) => o.geometry && o.geometry.dispose());
+    ent.shadow.geometry.dispose();
+    this.vehicles = this.vehicles.filter((v) => v !== ent);
+  }
+
+  syncVehicleMesh(ent, dt) {
+    const v = ent.veh;
+    const m = ent.mesh;
+    m.position.set(v.pos.x, v.pos.y, v.pos.z);
+    m.rotation.set(v.pitch, v.yaw, v.roll + v.lean, 'YXZ');
+    const u = m.userData;
+    for (let i = 0; i < u.wheels.length; i++) u.wheels[i].rotation.x = v.wheelSpin;
+    if (u.wheels.length && dt) {
+      // front wheels steer
+      const front = u.type === 'auto' ? [0] : u.wheels.length === 4 ? [0, 1] : [0];
+      for (const i of front) u.wheels[i].rotation.y = v.steerVis * 0.45;
+    }
+    const lights = m.getObjectByName('lights');
+    if (lights) lights.visible = this.env.night > 0.3 || ent === this.driving;
+    const g = support(v.pos.x, v.pos.z, v.pos.y + 0.5, 1.2);
+    ent.shadow.position.set(v.pos.x, Math.max(g, this.env.state.water) + 0.06, v.pos.z);
+    ent.shadow.rotation.z = v.yaw;
+    ent.shadow.visible = v.pos.y - g < 12;
+  }
+
+  // parked vehicles near the player, the same for everyone
+  updateParked() {
+    const cx = chunkOf(this.focus.x), cz = chunkOf(this.focus.z);
+    const want = new Set();
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++) {
+        const a = cx + i, b = cz + j;
+        if (a < 0 || b < 0 || a >= NCH || b >= NCH) continue;
+        for (const spot of parkedSpots(a, b)) want.add(spot.key);
+        for (const spot of parkedSpots(a, b)) {
+          if (!this.vehicles.find((v) => v.key === spot.key) && !this.takenKeys?.has(spot.key)) {
+            this.spawnVehicle(spot.type, spot.x, spot.z, spot.yaw, { key: spot.key });
+          }
+        }
+      }
+    for (const v of [...this.vehicles]) {
+      if (v.kind !== 'parked' || v === this.driving) continue;
+      const d = Math.hypot(v.veh.pos.x - this.focus.x, v.veh.pos.z - this.focus.z);
+      if (d > 300 && (!v.key || !want.has(v.key))) this.removeVehicle(v);
+    }
+  }
+
+  summon(type) {
+    if (!this.save.owned.includes(type)) return;
+    const p = this.focus;
+    const spec = VEHICLES[type];
+    let spot = null;
+    if (spec.boat) {
+      // find water close by
+      const w = this.env.state.water;
+      for (let r = 6; r < 260 && !spot; r += 8)
+        for (let a = 0; a < 16 && !spot; a++) {
+          const x = p.x + Math.cos((a / 16) * Math.PI * 2) * r;
+          const z = p.z + Math.sin((a / 16) * Math.PI * 2) * r;
+          if (w - terrainHeight(x, z) > 1.2) spot = { x, z, yaw: Math.atan2(x - p.x, z - p.z) };
+        }
+      if (!spot) {
+        this.ui.toast('No water nearby for the boat. Try the beach, the creek or a flooded street.', 'warn');
+        return;
+      }
+    } else {
+      const rp = nearestRoadPoint(p.x, p.z);
+      if (rp && Math.hypot(rp.x - p.x, rp.z - p.z) < 60) {
+        const side = rp.axis === 'v' ? Math.sign(p.x - rp.x) || 1 : Math.sign(p.z - rp.z) || 1;
+        spot = {
+          x: rp.axis === 'v' ? rp.x + side * 3 : p.x,
+          z: rp.axis === 'h' ? rp.z + side * 3 : p.z,
+          yaw: rp.axis === 'v' ? (side > 0 ? 0 : Math.PI) : side > 0 ? -Math.PI / 2 : Math.PI / 2,
+        };
+      } else {
+        const fx = Math.sin(this.cam.yaw), fz = Math.cos(this.cam.yaw);
+        spot = { x: p.x + fx * 4, z: p.z + fz * 4, yaw: this.cam.yaw };
+      }
+    }
+    // one summoned vehicle at a time
+    for (const v of [...this.vehicles]) if (v.kind === 'owned' && v !== this.driving) this.removeVehicle(v);
+    const ent = this.spawnVehicle(type, spot.x, spot.z, spot.yaw, { kind: 'owned', paint: this.save.paint[type] });
+    this.sound.play('summon');
+    this.ui.toast(`${spec.name} is here.`, 'good');
+    this.ui.markers = this.ui.markers.filter((m) => m.kind !== 'myveh');
+    void ent;
+  }
+
+  nearestVehicle(maxD = 3.6) {
+    let best = null, bd = maxD;
+    for (const v of this.vehicles) {
+      if (v === this.driving) continue;
+      const d = Math.hypot(v.veh.pos.x - this.focus.x, v.veh.pos.z - this.focus.z) - VEHICLES[v.type].len * 0.3;
+      if (d < bd && Math.abs(v.veh.pos.y - this.focus.y) < 2.5) {
+        bd = d;
+        best = v;
+      }
+    }
+    return best;
+  }
+
+  enterVehicle(ent) {
+    this.driving = ent;
+    if (ent.kind === 'parked') {
+      ent.kind = 'world';
+      this.takenKeys = this.takenKeys || new Set();
+      if (ent.key) this.takenKeys.add(ent.key);
+    }
+    this.focus = ent.veh.pos;
+    this.sound.play('door');
+    this.sound.engineOn(ent.type);
+    const u = ent.mesh.userData;
+    const seat = u.seats[0];
+    ent.mesh.userData.root.add(this.person);
+    this.person.position.set(seat[0], seat[1] - (u.rider === 'ride' ? 0.55 : 0.85), seat[2]);
+    this.person.rotation.set(0, 0, 0);
+    this.person.visible = ent.type !== 'boat' || true;
+    if (ent.type === 'hatch' || ent.type === 'sports' || ent.type === 'jeep') this.person.scale.setScalar(0.92);
+    this.activities.onEnter(ent);
+  }
+
+  exitVehicle(force = false) {
+    const ent = this.driving;
+    if (!ent) return;
+    const v = ent.veh;
+    if (!force && Math.abs(v.speed) > 9 && !VEHICLES[ent.type].boat) {
+      // bail out at speed: tumble
+      this.walker.stumble = 0.8;
+    }
+    ent.mesh.userData.root.remove(this.person);
+    this.scene.add(this.person);
+    this.person.scale.setScalar(1);
+    const side = VEHICLES[ent.type].wid / 2 + 0.9;
+    const lx = Math.cos(v.yaw) * side, lz = -Math.sin(v.yaw) * side;
+    const x = v.pos.x + lx, z = v.pos.z + lz;
+    this.walker.pos.x = x;
+    this.walker.pos.z = z;
+    this.walker.pos.y = Math.max(support(x, z, v.pos.y + 1), v.pos.y);
+    this.walker.vel = { x: v.vx * 0.3, y: 2, z: v.vz * 0.3 };
+    this.walker.yaw = v.yaw;
+    this.focus = this.walker.pos;
+    this.driving = null;
+    this.sound.engineOff();
+    this.sound.play('door');
+    this.activities.onExit(ent);
+  }
+
+  // ---------------------------------------------------------------- frame
+  frame() {
+    const nowP = performance.now();
+    let dt = (nowP - this.lastFrame) / 1000;
+    this.lastFrame = nowP;
+    if (dt > 0.1) dt = 0.1;
+    this.adaptResolution(dt);
+    const t = this.now();
+    const { look, zoom } = this.input.poll();
+    if (this.save.invertY) look.dy = -look.dy;
+    look.dx *= this.save.sens;
+    look.dy *= this.save.sens;
+    const act = this.input.act;
+    const ui = this.ui;
+    const menuOpen = ui.phoneOpen || ui.mapOpen;
+
+    // menus
+    if (act.phone) ui.togglePhone();
+    if (act.map) ui.toggleMap();
+    if (act.escape) {
+      ui.togglePhone(false);
+      ui.toggleMap(false);
+    }
+    if (act.chat && !menuOpen) ui.openChat();
+    if (act.cam) this.cam.far = this.cam.far ? 0 : 1;
+
+    const weather = this.env.update(t, this.camera.position, dt);
+    const water = weather.water;
+    const inp = menuOpen ? { move: { x: 0, y: 0 }, act: {}, sprint: false } : this.input;
+
+    // --- player / vehicle simulation
+    if (this.riding) {
+      this.riding.update(dt, inp);
+    } else if (this.driving) {
+      const ent = this.driving;
+      const ctl = {
+        throttle: inp.move.y + (this.input.gas || 0) - (this.input.brake || 0),
+        steer: inp.move.x,
+        handbrake: !menuOpen && this.input.jumpHeld,
+        boost: inp.sprint,
+      };
+      ctl.throttle = Math.max(-1, Math.min(1, ctl.throttle));
+      ent.veh.update(dt, ctl, water, this.dynamicObstacles(ent));
+      if (ent.veh.impact > 0.15) {
+        this.cam.shake = ent.veh.impact * 0.6;
+        this.sound.play('crash', ent.veh.impact);
+        if (ent.veh.hitOther && ent.veh.hitOther.onHit) ent.veh.hitOther.onHit(ent.veh);
+        ent.veh.impact = 0;
+      }
+      if (ent.veh.landed > 0.5) {
+        this.activities.onLand(ent.veh.landed);
+        ent.veh.landed = 0;
+      }
+      if (act.horn) this.honk();
+      if (act.reset) this.resetVehicle(ent);
+      if (act.enter) this.exitVehicle();
+      animatePerson(this.person, ent.mesh.userData.rider || 'sit', 0, dt);
+      this.playerFacing = ent.veh.yaw;
+      this.sound.engine(ent.veh, dt);
+    } else {
+      const w = this.walker;
+      w.update(dt, inp, this.cam.yaw, water);
+      this.person.position.set(w.pos.x, w.pos.y, w.pos.z);
+      this.person.rotation.y = w.yaw;
+      const umb = this.person.userData.umbrella;
+      if (umb) {
+        umb.visible = w.gliding || (weather.rain > 0.2 && w.mode === 'walk' && w.pose !== 'run');
+        umb.position.y = w.gliding ? 0.75 : 0;
+        umb.scale.setScalar(w.gliding ? 1.8 : 1);
+      }
+      animatePerson(this.person, this.emoteT > 0 ? 'wave' : w.pose, w.speed, dt);
+      if (this.emoteT > 0) this.emoteT -= dt;
+      if (w.jumped && w.vel.y > 6) {
+        this.sound.play('jump');
+        w.jumped = false;
+      }
+      this.playerFacing = w.yaw;
+      if (act.emote) {
+        this.emoteT = 2;
+        this.net.emote('wave');
+      }
+      if (act.horn) this.honk();
+      this.shadow.position.set(w.pos.x, support(w.pos.x, w.pos.z, w.pos.y + 0.2) + 0.05, w.pos.z);
+      this.shadow.visible = w.mode !== 'swim';
+      // interactions
+      const near = this.nearestVehicle();
+      const interact = this.activities.nearbyInteraction();
+      let promptText = '';
+      if (interact) promptText = interact.label;
+      else if (near) promptText = `Get in ${VEHICLES[near.type].name}`;
+      const remoteSeat = !interact && !near ? this.net.nearestSeat(this.focus) : null;
+      if (remoteSeat) promptText = `Ride with ${remoteSeat.name}`;
+      ui.prompt(promptText);
+      const eb = $('tb-enter');
+      if (eb) eb.textContent = interact ? 'Use' : near ? 'Get in' : remoteSeat ? 'Ride' : 'Use';
+      if (act.enter) {
+        if (interact) interact.use();
+        else if (near) this.enterVehicle(near);
+        else if (remoteSeat) this.net.requestSeat(remoteSeat);
+        else {
+          const tr = this.trains.boardable(this.focus);
+          if (tr) this.trains.board(tr);
+        }
+      }
+    }
+    if (this.driving) {
+      ui.prompt('');
+      const eb = $('tb-enter');
+      if (eb) eb.textContent = 'Get out';
+      $('tb-jump').textContent = 'Drift';
+      $('tb-sprint').textContent = 'Turbo';
+    } else {
+      $('tb-jump').textContent = 'Jump';
+      $('tb-sprint').textContent = 'Run';
+    }
+
+    // other vehicles (parked ones that were bumped, summoned, etc.)
+    for (const v of this.vehicles) {
+      if (v !== this.driving && (Math.abs(v.veh.speed) > 0.05 || v.veh.airborne || VEHICLES[v.type].boat)) {
+        v.veh.update(dt, { throttle: 0, steer: 0, handbrake: true, boost: false }, water, null);
+      }
+      this.syncVehicleMesh(v, dt);
+    }
+
+    // world systems
+    this.trains.update(t, dt);
+    this.traffic.update(dt, t, weather);
+    this.net.update(dt, t);
+    this.activities.update(dt, t, weather);
+
+    // camera
+    const f = this.focus;
+    const ent = this.driving;
+    this.cam.update(dt, f, look, {
+      vehicle: !!ent || (this.riding && this.riding.vehicleLike),
+      vehYaw: ent ? ent.veh.yaw : this.riding ? this.riding.yaw : 0,
+      speed: ent ? ent.veh.speed : this.riding ? this.riding.speed || 0 : 0,
+      lastLook: this.input.lastLookTime,
+      baseDist: ent ? 4 + VEHICLES[ent.type].len * 0.9 : this.riding ? this.riding.camDist || 7 : 5.2,
+      height: ent ? 1.4 : 1.55,
+      zoom,
+      boost: ent && ent.veh.boosting,
+      water,
+    });
+
+    if (this.debugView) {
+      const d = this.debugView;
+      this.camera.position.set(d.x, d.y, d.z);
+      this.camera.lookAt(d.tx, d.ty, d.tz);
+    }
+    // streaming
+    this.chunks.update(this.camera.position.x * 0.3 + f.x * 0.7, this.camera.position.z * 0.3 + f.z * 0.7);
+    this.chunks.pump(this.quality.name === 'low' ? 4 : 6);
+    this.chunks.setNight(this.env.night, weather.rain);
+    for (const d of this.chunks.dynamic) d.update(t, this.env.night);
+    if (!this.mapImg.done) this.mapImg.pump(3);
+    if (!this.parkT || nowP - this.parkT > 700) {
+      this.parkT = nowP;
+      this.updateParked();
+      this.markExplored();
+    }
+
+    ui.update(nowP, f, weather, t);
+    ui.speedo(ent ? ent.veh : null);
+    this.sound.update(dt, weather, this.env.flash);
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  dynamicObstacles(ent) {
+    const list = this.traffic.obstacles();
+    for (const v of this.vehicles) {
+      if (v === ent) continue;
+      list.push({ x: v.veh.pos.x, z: v.veh.pos.z, y: v.veh.pos.y, r: Math.max(0.6, VEHICLES[v.type].wid / 2), onHit: (me) => {
+        // shove the parked vehicle
+        v.veh.vx += me.vx * 0.6;
+        v.veh.vz += me.vz * 0.6;
+        v.veh.speed = Math.hypot(v.veh.vx, v.veh.vz);
+      } });
+    }
+    for (const o of this.net.obstacles()) list.push(o);
+    return list;
+  }
+
+  resetVehicle(ent) {
+    const v = ent.veh;
+    const rp = nearestRoadPoint(v.pos.x, v.pos.z);
+    if (rp && Math.hypot(rp.x - v.pos.x, rp.z - v.pos.z) < 40 && !VEHICLES[ent.type].boat) {
+      v.pos.x = rp.x + (rp.axis === 'v' ? -2.8 : 0);
+      v.pos.z = rp.z + (rp.axis === 'h' ? 2.8 : 0);
+    }
+    v.pos.y = support(v.pos.x, v.pos.z, v.pos.y + 50) + 0.3;
+    v.vx = v.vz = v.vy = v.speed = 0;
+    v.pitch = v.roll = 0;
+    v.airborne = true;
+  }
+
+  honk() {
+    const type = this.driving ? this.driving.type : 'foot';
+    this.sound.horn(type);
+    this.net.horn();
+    this.traffic.scare(this.focus);
+  }
+
+  sendChat(text) {
+    this.ui.chat(this.save.name, text, this.save.shirt);
+    this.net.chat(text);
+  }
+
+  // ---------------------------------------------------------------- money & progress
+  addMoney(n, why) {
+    this.save.money = Math.max(0, this.save.money + n);
+    this.ui.money(this.save.money);
+    if (n > 0 && why) this.ui.toast(`+₹${Math.round(n).toLocaleString('en-IN')} ${why}`, 'money');
+    if (n > 0) this.sound.play('cash');
+    saveGame(this.save);
+    this.ui.refreshPhone();
+  }
+
+  markExplored() {
+    const f = this.focus;
+    const cx = chunkOf(f.x), cz = chunkOf(f.z);
+    let changed = false;
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++) {
+        const a = cx + i, b = cz + j;
+        if (a < 0 || b < 0 || a >= NCH || b >= NCH) continue;
+        const bit = b * 48 + a;
+        if (!(this.explored[bit >> 3] & (1 << (bit & 7)))) {
+          this.explored[bit >> 3] |= 1 << (bit & 7);
+          changed = true;
+        }
+      }
+    if (changed) {
+      exploredStore(this.save, this.explored);
+      saveGame(this.save);
+      // first time in a district?
+      const d = chunkInfo(cx, cz).district;
+      this.seenDistricts = this.seenDistricts || new Set(JSON.parse(localStorage.getItem('mc-districts') || '[]'));
+      if (chunkInfo(cx, cz).land && !this.seenDistricts.has(d.name)) {
+        this.seenDistricts.add(d.name);
+        localStorage.setItem('mc-districts', JSON.stringify([...this.seenDistricts]));
+        if (this.seenDistricts.size > 1) {
+          this.ui.center(d.name, 2200);
+          this.activities.xp(40, 'New area');
+          this.addMoney(150, 'for finding ' + d.name);
+        }
+      }
+    }
+  }
+
+  exploredCount() {
+    let n = 0;
+    for (let i = 0; i < 48 * 48; i++) if (this.explored[i >> 3] & (1 << (i & 7)) && chunkInfo(i % 48, Math.floor(i / 48)).land) n++;
+    return n;
+  }
+
+  adaptResolution(dt) {
+    const ft = this.frameTimes;
+    ft.push(dt);
+    if (ft.length < 45) return;
+    const avg = ft.reduce((a, b) => a + b, 0) / ft.length;
+    ft.length = 0;
+    const q = this.quality;
+    let pr = this.pr;
+    if (avg > 1 / 40 && pr > q.minPR) pr = Math.max(q.minPR, pr - 0.1);
+    else if (avg < 1 / 57 && pr < q.maxPR) pr = Math.min(q.maxPR, pr + 0.05);
+    if (pr !== this.pr) {
+      this.pr = pr;
+      this.renderer.setPixelRatio(pr);
+    }
+    this.fps = Math.round(1 / avg);
+  }
+
+  // ---------------------------------------------------------------- phone
+  setupPhone() {
+    this.phonePages = {
+      jobs: (body) => this.activities.jobsPage(body),
+      garage: (body) => this.garagePage(body),
+      players: (body) => this.net.playersPage(body),
+      progress: (body) => this.activities.progressPage(body),
+      settings: (body) => this.settingsPage(body),
+    };
+  }
+
+  garagePage(body) {
+    const s = this.save;
+    body.append(el('p', { class: 'small' }, 'Buy vehicles with money from jobs and rounds. Call any vehicle you own and it turns up beside you. Parked vehicles around the city are free to borrow too.'));
+    for (const type of VEHICLE_ORDER) {
+      const spec = VEHICLES[type];
+      const owned = s.owned.includes(type);
+      const card = el('div', { class: 'card' });
+      const row = el('div', { class: 'row' });
+      const btn = owned
+        ? el('button', { class: 'btn', onclick: () => { this.ui.togglePhone(false); this.summon(type); } }, 'Call')
+        : el('button', { class: 'btn alt', disabled: s.money < spec.price, onclick: () => {
+            if (s.money < spec.price) return;
+            this.addMoney(-spec.price);
+            s.owned.push(type);
+            saveGame(s, true);
+            this.sound.play('cash');
+            this.ui.toast(`You bought a ${spec.name}!`, 'good');
+            this.activities.xp(60, 'New vehicle');
+            this.ui.refreshPhone();
+          } }, `Buy ₹${spec.price.toLocaleString('en-IN')}`);
+      row.append(el('h3', {}, spec.name), btn);
+      card.append(row, el('p', {}, `${spec.desc} Top speed ${Math.round(spec.max * 3.6)} km/h.`));
+      if (owned) {
+        const paints = el('div', { class: 'swatches' });
+        for (const c of PAINTS) {
+          const b = el('button', { class: 'swatch' + ((s.paint[type] || '') === c ? ' on' : ''), style: `background:${c};width:24px;height:24px`, onclick: () => {
+            s.paint[type] = c;
+            saveGame(s);
+            this.ui.toast(`${spec.name} repainted. Call it again to see it.`, '');
+            this.ui.refreshPhone();
+          } });
+          paints.append(b);
+        }
+        card.append(paints);
+      }
+      body.append(card);
+    }
+  }
+
+  settingsPage(body) {
+    const s = this.save;
+    const mk = (label, input) => el('div', { class: 'card' }, el('div', { class: 'row' }, el('span', {}, label), input));
+    const sens = el('input', { type: 'range', min: 0.3, max: 2.5, step: 0.1, value: s.sens });
+    sens.addEventListener('input', () => { s.sens = +sens.value; saveGame(s); });
+    const vol = el('input', { type: 'range', min: 0, max: 1, step: 0.05, value: s.volume });
+    vol.addEventListener('input', () => { s.volume = +vol.value; this.sound.setVolume(s.volume); saveGame(s); });
+    const inv = el('input', { type: 'checkbox', checked: s.invertY });
+    inv.addEventListener('change', () => { s.invertY = inv.checked; saveGame(s); });
+    const qsel = el('select');
+    for (const q of ['auto', 'low', 'medium', 'high']) qsel.append(el('option', { value: q, selected: s.quality === q }, q[0].toUpperCase() + q.slice(1)));
+    qsel.addEventListener('change', () => { s.quality = qsel.value; saveGame(s, true); this.ui.toast('Graphics change applies after you reload the page.'); });
+    body.append(
+      mk('Look speed', sens),
+      mk('Volume', vol),
+      mk('Invert look up/down', inv),
+      mk('Graphics', qsel),
+      el('div', { class: 'card' }, el('p', {}, `Running at about ${this.fps || '…'} frames a second on ${this.quality.name} graphics.`)),
+      el('div', { class: 'card' }, el('div', { class: 'row' }, el('span', {}, 'Stuck somewhere?'), el('button', { class: 'btn alt', onclick: () => { this.ui.togglePhone(false); this.teleportHome(); } }, 'Go to the market'))),
+    );
+  }
+
+  teleportHome() {
+    if (this.driving) this.exitVehicle(true);
+    if (this.riding) this.riding.leave();
+    const s = this.findSpawn();
+    this.walker.pos.x = s.x;
+    this.walker.pos.z = s.z;
+    this.walker.pos.y = groundHeight(s.x, s.z);
+    this.walker.vel = { x: 0, y: 0, z: 0 };
+  }
+}
+
+// deterministic parked vehicles along kerbs, a few per chunk
+const parkedCache = new Map();
+export function parkedSpots(cx, cz) {
+  const key = cx * 64 + cz;
+  let spots = parkedCache.get(key);
+  if (spots) return spots;
+  spots = [];
+  const info = chunkInfo(cx, cz);
+  const x0 = chunkMin(cx), z0 = chunkMin(cz);
+  if (info.roads) {
+    const n = info.type === 'cbd' || info.type === 'market' || info.type === 'old' ? 3 : 2;
+    for (let i = 0; i < n; i++) {
+      const r = hash01(cx, cz, 900 + i);
+      const r2 = hash01(cx, cz, 950 + i);
+      const axis = r < 0.5 ? 'v' : 'h';
+      const k = axis === 'v' ? cx : cz;
+      const at = lineCoord(k);
+      const s = 20 + r2 * 88;
+      const rd = roadAt(axis === 'v' ? at + 1 : x0 + s, axis === 'v' ? z0 + s : at + 1);
+      if (!rd || rd.kind !== 'road') continue;
+      const off = rd.w / 2 - 1.3;
+      const x = axis === 'v' ? at + off : x0 + s;
+      const z = axis === 'v' ? z0 + s : at - off;
+      if (terrainHeight(x, z) < 0.4) continue;
+      const pick = hash01(cx, cz, 990 + i);
+      let type;
+      if (info.type === 'hills') type = pick < 0.6 ? 'jeep' : 'scooter';
+      else if (info.type === 'old' || info.type === 'village') type = pick < 0.5 ? 'scooter' : pick < 0.8 ? 'bicycle' : 'auto';
+      else type = pick < 0.35 ? 'scooter' : pick < 0.6 ? 'auto' : pick < 0.85 ? 'hatch' : 'bicycle';
+      spots.push({ key: `p${cx}_${cz}_${i}`, type, x, z, yaw: axis === 'v' ? 0 : Math.PI / 2 });
+    }
+  }
+  // boats along the beach and docks
+  if (info.type === 'beachfront' || info.type === 'docks' || info.type === 'village') {
+    const z = z0 + 30 + hash01(cx, cz, 7) * 70;
+    const x = coastX(z) - 12;
+    if (chunkOf(x) === cx || chunkOf(x + 40) === cx) {
+      if (hash01(cx, cz, 8) < 0.5) spots.push({ key: `b${cx}_${cz}`, type: 'boat', x, z, yaw: -Math.PI / 2 });
+    }
+  }
+  parkedCache.set(key, spots);
+  return spots;
+}
+
+export { CHUNK, wrapAngle };
+
+window.addEventListener('DOMContentLoaded', () => {
+  window.game = new Game();
+});

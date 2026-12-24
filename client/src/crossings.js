@@ -102,6 +102,7 @@ export class Crossings {
     const f = g.focus;
     const blink = Math.floor(performance.now() / 450) % 2;
     let bell = false;
+    let built = 0;
     for (let i = 0; i < CROSSINGS.length; i++) {
       const cr = CROSSINGS[i];
       const d = Math.hypot(cr.x - f.x, cr.z - f.z);
@@ -109,12 +110,14 @@ export class Crossings {
       if (closed) this.closed.add(i);
       else this.closed.delete(i);
       let gate = this.gates.get(i);
-      if (d < 420 && !gate) {
+      if (d < 420 && !gate && built < 1) {
+        built++;
         gate = buildGate(cr);
         g.scene.add(gate.group);
         this.gates.set(i, gate);
       } else if (d > 500 && gate) {
         g.scene.remove(gate.group);
+        gate.group.traverse((o) => o.geometry && o.geometry.dispose());
         this.gates.delete(i);
         gate = null;
       }

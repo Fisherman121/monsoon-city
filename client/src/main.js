@@ -24,6 +24,7 @@ import { VIEWPOINTS, STUNTS } from '../../shared/places.js';
 import { Football } from './football.js';
 import { Effects } from './effects.js';
 import { CityLife } from './life.js';
+import { Stories } from './stories.js';
 import { setButton } from './icons.js';
 import { startTitleScene } from './titlescene.js';
 
@@ -207,6 +208,7 @@ class Game {
     this.traffic = new Traffic(this);
     this.life = new CityLife(this);
     this.activities = new Activities(this);
+    this.stories = new Stories(this);
     this.football = new Football(this);
     this.effects = new Effects(this);
     this.activities.rebuildPerson();
@@ -594,6 +596,7 @@ class Game {
     this.trains.update(t, dt);
     this.traffic.update(dt, t, weather);
     this.life.update(dt, t, weather);
+    this.stories.update(dt);
     this.net.update(dt, t);
     this.activities.update(dt, t, weather);
     this.football.update(dt);

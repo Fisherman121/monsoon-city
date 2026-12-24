@@ -28,7 +28,7 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/health' || url.pathname === '/ping') {
     res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
-    res.end(JSON.stringify({ ok: true, online: totalOnline(), worlds: worlds.length }));
+    res.end(JSON.stringify({ ok: true, online: totalOnline(), worlds: worlds.length, commit: (process.env.RENDER_GIT_COMMIT || 'local').slice(0, 7) }));
     return;
   }
   if (url.pathname === '/board') {

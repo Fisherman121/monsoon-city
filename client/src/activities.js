@@ -31,6 +31,8 @@ const DAILY_POOL = [
   { id: 'wave', text: 'Wave at another player', goal: 1 },
   { id: 'fish', text: 'Catch 3 fish', goal: 3 },
   { id: 'goal', text: 'Score a goal on Lal Maidan', goal: 1 },
+  { id: 'talk', text: 'Chat with 3 people around town', goal: 3 },
+  { id: 'dog', text: 'Make friends with a street dog', goal: 1 },
 ];
 
 export const UNLOCKS = [
@@ -175,6 +177,8 @@ export class Activities {
     }
     const tr = g.trains.interaction(p);
     if (tr) return tr;
+    const lf = g.life && g.life.interaction(p);
+    if (lf) return lf;
     // buildings close by
     const cx = chunkOf(p.x), cz = chunkOf(p.z);
     let best = null, bd = 3.2;

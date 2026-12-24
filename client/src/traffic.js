@@ -2,7 +2,7 @@
 // their own traffic (it isn't synced), which keeps the network light.
 import * as THREE from 'three';
 import {
-  HALF, CHUNK, NCH, chunkOf, lineHasRoad, lineWidth, lineCoord, groundHeight, isRailLine, chunkInfo,
+  HALF, CHUNK, NCH, chunkOf, lineHasRoad, lineWidth, lineCoord, groundHeight, isRailLine, chunkInfo, genChunk,
 } from '../../shared/world.js';
 import { makeVehicle, makePerson, animatePerson, PAINTS, SKIN_TONES, HAIR } from './models.js';
 import { wrapAngle, support } from './physics.js';
@@ -126,6 +126,27 @@ export class Traffic {
           return ahead > 0 && ahead < c.len / 2 + 9 + c.speed * 0.6 && side < 1.6 + r;
         };
         if (check(player.x, player.z, playerR) && Math.abs(player.y - c.y) < 3) blocked = true;
+        if (!blocked && this.game.life)
+          for (const cow of this.game.life.roadBlockers()) if (check(cow.x, cow.z, 0.9)) {
+            blocked = true;
+            break;
+          }
+        // buses wait at their stops
+        if (c.type === 'bus') {
+          c.stopCd = (c.stopCd || 0) - dt;
+          if (c.stopT > 0) {
+            c.stopT -= dt;
+            blocked = true;
+            c.wait = 0;
+          } else if (c.stopCd <= 0) {
+            c.stopCd = 0.5;
+            const ch = genChunk(chunkOf(c.x), chunkOf(c.z));
+            for (const pr of ch.props) if (pr.t === 'busstop' && Math.hypot(pr.x - c.x, pr.z - c.z) < 9) {
+              c.stopT = 4 + Math.random() * 2;
+              c.stopCd = 15;
+            }
+          }
+        }
         if (!blocked)
           for (const o of this.cars) {
             if (o === c) continue;
@@ -141,7 +162,7 @@ export class Traffic {
         if (blocked) {
           c.speed = Math.max(0, c.speed - 16 * dt);
           c.wait += dt;
-          if (c.wait > 2.5 && c.honkT <= 0 && d < 90) {
+          if (c.wait > 2.5 && c.honkT <= 0 && d < 90 && !(c.stopT > 0)) {
             this.game.sound.horn(c.type === 'bus' || c.type === 'truck' ? 'bus' : c.type, c.x, c.z);
             c.honkT = 3 + Math.random() * 3;
           }
@@ -213,7 +234,42 @@ export class Traffic {
         // jump out of the way
         if (dx * dx + dz * dz < 60 && Math.abs(v.speed) > 6) p.flee = 1.2;
       }
-      const sp = p.flee > 0 ? 5.5 : p.speed;
+      // meeting someone coming the other way: stop for a chat, or wave
+      p.meetCd = (p.meetCd || 0) - dt;
+      if (!p.chat && p.meetCd <= 0 && d < 90) {
+        for (const o of this.peds) {
+          if (o === p || o.chat || o.down > 0 || o.axis !== p.axis || o.k !== p.k || Math.sign(o.side) !== Math.sign(p.side)) continue;
+          const gap = (o.along - p.along) * p.dir;
+          if (gap > 0.6 && gap < 1.8 && o.dir !== p.dir) {
+            p.meetCd = o.meetCd = 25;
+            if (Math.random() < 0.45) {
+              const tt = 4 + Math.random() * 5;
+              p.chat = { t: tt, with: o, talk: true };
+              o.chat = { t: tt, with: p, talk: false };
+            } else {
+              p.waveT = o.waveT = 1.2;
+            }
+            break;
+          }
+        }
+      }
+      if (p.chat) {
+        p.chat.t -= dt;
+        const o = p.chat.with;
+        if (p.chat.t <= 0 || p.flee > 0 || !this.peds.includes(o)) {
+          p.chat = null;
+        } else {
+          // take turns talking, facing each other
+          if (Math.random() < dt * 0.6) p.chat.talk = !p.chat.talk;
+          p.mesh.position.set(p.x, p.y, p.z);
+          p.mesh.rotation.y = Math.atan2(o.x - p.x, o.z - p.z);
+          const umb = p.mesh.userData.umbrella;
+          if (umb) umb.visible = weather.rain > 0.15;
+          if (d < 90) animatePerson(p.mesh, p.chat.talk ? 'talk' : 'idle', 0, dt);
+          continue;
+        }
+      }
+      const sp = p.flee > 0 ? 5.5 : p.speed * (weather.rain > 0.6 ? 1.6 : 1);
       if (p.flee > 0) p.flee -= dt;
       p.along += p.dir * sp * dt;
       const at = lineCoord(p.k);
@@ -235,7 +291,8 @@ export class Traffic {
       p.mesh.rotation.y = p.axis === 'v' ? (p.dir > 0 ? 0 : Math.PI) : p.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
       const umb = p.mesh.userData.umbrella;
       if (umb) umb.visible = weather.rain > 0.15;
-      if (d < 90) animatePerson(p.mesh, sp > 4 ? 'run' : 'walk', sp, dt);
+      if (p.waveT > 0) p.waveT -= dt;
+      if (d < 90) animatePerson(p.mesh, p.waveT > 0 ? 'wave' : sp > 2.4 ? 'run' : 'walk', sp, dt);
     }
   }
 
@@ -296,8 +353,17 @@ export class Traffic {
       umbrella: ['#1b1b1b', '#c0392b', '#2471a3', '#8e44ad'][Math.floor(Math.random() * 4)],
     });
     this.game.scene.add(mesh);
-    this.peds.push({ mesh, axis: spot.axis, k: spot.k, side, along: spot.along, dir: Math.random() < 0.5 ? 1 : -1, speed: 1.1 + Math.random() * 0.6, x: 0, y: 0, z: 0, down: 0, flee: 0, turnCd: 0 });
+    // start at the real spot (a ped at 0,0 would be culled as far away at once)
+    const at = lineCoord(spot.k);
+    const x = spot.axis === 'v' ? at + side : spot.along;
+    const z = spot.axis === 'v' ? spot.along : at + side;
+    mesh.position.set(x, groundHeight(x, z), z);
+    this.peds.push({ mesh, axis: spot.axis, k: spot.k, side, along: spot.along, dir: Math.random() < 0.5 ? 1 : -1, speed: 1.1 + Math.random() * 0.6, x, y: groundHeight(x, z), z, down: 0, flee: 0, turnCd: 0 });
     void rain;
+  }
+
+  onPlayerWave(pos) {
+    for (const p of this.peds) if (Math.hypot(p.x - pos.x, p.z - pos.z) < 14) p.waveT = 1.5;
   }
 
   scare(pos) {

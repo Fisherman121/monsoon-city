@@ -1,7 +1,7 @@
 // Third-person camera: orbit with mouse/swipe, auto-follow behind vehicles,
 // pulls in when a wall gets between it and the player.
 import * as THREE from 'three';
-import { buildingsNear, groundHeight } from '../../shared/world.js';
+import { buildingsNear, groundHeight, genChunk, chunkOf, NCH } from '../../shared/world.js';
 import { wrapAngle } from './physics.js';
 
 const list = [];
@@ -73,6 +73,20 @@ export class FollowCam {
     for (const b of list) {
       const t = segmentHitsBox(tx, ty, tz, cx, cy, cz, b);
       if (t < tmin) tmin = t;
+    }
+    // stall canopies and bus shelter roofs too
+    const ccx = chunkOf(tx), ccz = chunkOf(tz);
+    if (ccx >= 0 && ccz >= 0 && ccx < NCH && ccz < NCH) {
+      for (const pr of genChunk(ccx, ccz).props) {
+        if ((pr.t !== 'stall' && pr.t !== 'busstop') || Math.abs(pr.x - tx) > 14 || Math.abs(pr.z - tz) > 14) continue;
+        const along = Math.abs(Math.sin(pr.rot || 0)) > 0.5;
+        const w = pr.t === 'stall' ? 3.4 : 5.4, dd = pr.t === 'stall' ? 2.2 : 2.2;
+        const gy = groundHeight(pr.x, pr.z);
+        const top = gy + (pr.t === 'stall' ? 2.6 : 2.8);
+        const box = { x: pr.x, z: pr.z, w: along ? dd : w, d: along ? w : dd, base: top - 0.35, top };
+        const t = segmentHitsBox(tx, ty, tz, cx, cy, cz, box);
+        if (t < tmin) tmin = t;
+      }
     }
     if (tmin < 1) {
       d = Math.max(1.2, d * tmin - 0.4);

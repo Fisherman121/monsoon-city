@@ -31,6 +31,7 @@ function obstaclesNear(x, z) {
         for (const p of c.props) {
           const r = p.t === 'lamp' ? 0.2 : p.t === 'stall' ? 1.4 : p.t === 'tank' ? 7.2 : p.t === 'bandstand' ? 6.2 : p.t === 'busstop' ? 1.2 : p.t === 'radio' ? 4 : p.t === 'atm' ? 0.8 : 0;
           if (r) c.obs.push({ x: p.x, z: p.z, r, kind: p.t });
+          if (p.t === 'goal') for (const s of [-1, 1]) c.obs.push({ x: p.x, z: p.z + s * 3.5, r: 0.15, kind: 'post' });
         }
       }
       for (const o of c.obs) if (Math.abs(o.x - x) < 12 && Math.abs(o.z - z) < 12) out.push(o);

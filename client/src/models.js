@@ -46,7 +46,16 @@ export function makePerson(opts = {}) {
   const g = new THREE.Group();
   const body = new THREE.Group();
   g.add(body);
-  body.add(personPart(`b${skin}${shirt}${pants}${hairC}`, (b) => {
+  // standing extras (vendors, people chatting) have their legs baked into
+  // the body: three draw calls instead of seven
+  const still = !!opts.still;
+  body.add(personPart(`b${skin}${shirt}${pants}${hairC}${still ? 's' : ''}`, (b) => {
+    if (still) {
+      for (const x of [-0.12, 0.12]) {
+        b.box(x, 0.04, 0, 0.17, 0.86, 0.17, pants);
+        b.box(x, -0.03, 0.05, 0.18, 0.1, 0.28, '#222');
+      }
+    }
     b.box(0, 0.84, 0, 0.42, 0.22, 0.26, pants);
     b.box(0, 1.05, 0, 0.5, 0.62, 0.28, shirt);
     b.box(0, 1.67, 0, 0.12, 0.05, 0.12, skin);
@@ -82,8 +91,13 @@ export function makePerson(opts = {}) {
   };
   const armL = limb(`a${shirt}${skin}`, arm, -0.33, 1.64);
   const armR = limb(`a${shirt}${skin}`, arm, 0.33, 1.64);
-  const legL = legPart(-0.12);
-  const legR = legPart(0.12);
+  const dummyLeg = () => {
+    const hip = new THREE.Group();
+    hip.userData.knee = new THREE.Group();
+    return hip;
+  };
+  const legL = still ? dummyLeg() : legPart(-0.12);
+  const legR = still ? dummyLeg() : legPart(0.12);
   const head = null;
   let umbrella = null;
   if (opts.umbrella) {
@@ -154,6 +168,14 @@ export function animatePerson(g, pose, speed, dt) {
     u.legR.rotation.x = -0.5 - s * 0.5;
     bendL = 0.6 - s * 0.5;
     bendR = 0.6 + s * 0.5;
+  } else if (pose === 'talk') {
+    // hands moving while they speak
+    u.armR.rotation.x = -0.7 + Math.sin(u.phase * 2.3) * 0.35;
+    u.armR.rotation.z = 0;
+    u.armL.rotation.x = -0.25 + Math.sin(u.phase * 1.7 + 1) * 0.2;
+    u.legL.rotation.x *= 0.8;
+    u.legR.rotation.x *= 0.8;
+    u.body.rotation.x = Math.sin(u.phase * 1.3) * 0.04;
   } else if (pose === 'wave') {
     u.armR.rotation.z = 2.6 + Math.sin(u.phase * 3) * 0.3;
     u.armR.rotation.x = 0;

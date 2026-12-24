@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import {
   SPAWN, HALF, NCH, chunkOf, chunkInfo, genChunk, groundHeight, nearestRoadPoint, roadAt, terrainHeight,
-  DISTRICTS, LANDMARKS, lineCoord, coastX, hash01, CHUNK, chunkMin,
+  DISTRICTS, LANDMARKS, lineCoord, coastX, hash01, CHUNK, chunkMin, buildingsNear,
 } from '../../shared/world.js';
 import { weatherAt } from '../../shared/weather.js';
 import { ChunkManager } from './chunks.js';
@@ -228,6 +228,7 @@ class Game {
     this.traffic = new Traffic(this);
     this.life = new CityLife(this);
     this.activities = new Activities(this);
+    this.activities.homeMarker();
     this.stories = new Stories(this);
     this.football = new Football(this);
     this.effects = new Effects(this);
@@ -264,6 +265,11 @@ class Game {
   }
 
   findSpawn() {
+    // your own front door, if you rent a room
+    if (this.save.home) {
+      const d = Activities.prototype.homeDoor.call({ game: this });
+      if (d) return d;
+    }
     // start in the open market square, looking across it
     for (let r = 0; r < 40; r += 3) {
       const x = SPAWN.x + r, z = SPAWN.z + 9;
@@ -784,6 +790,14 @@ class Game {
     }
   }
 
+  // for tests: is this point inside a building's walls?
+  insideBuilding(p) {
+    for (const b of buildingsNear(p.x, p.z)) {
+      if (Math.abs(p.x - b.x) < b.w / 2 - 0.2 && Math.abs(p.z - b.z) < b.d / 2 - 0.2 && p.y > b.ground + 0.3 && p.y < b.top - 0.3) return b.style;
+    }
+    return null;
+  }
+
   exploredCount() {
     let n = 0;
     for (let i = 0; i < 48 * 48; i++) if (this.explored[i >> 3] & (1 << (i & 7)) && chunkInfo(i % 48, Math.floor(i / 48)).land) n++;
@@ -829,6 +843,12 @@ class Game {
 
   garagePage(body) {
     const s = this.save;
+    if (s.home) {
+      body.append(el('div', { class: 'card' }, el('div', { class: 'row' }, el('h3', {}, 'Home'), el('button', { class: 'btn', onclick: () => {
+        this.ui.togglePhone(false);
+        this.activities.goHome();
+      } }, 'Go home'))));
+    } else body.append(el('p', { class: 'small' }, 'Knock on a door in any colony or the old town to ask about a room. Your own room is where you start and can always go back to.'));
     body.append(el('p', { class: 'small' }, 'Buy vehicles with money from jobs and rounds. Call any vehicle you own and it turns up beside you. Parked vehicles around the city are free to borrow too.'));
     for (const type of VEHICLE_ORDER) {
       const spec = VEHICLES[type];

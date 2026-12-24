@@ -112,6 +112,24 @@ export class Activities {
       saveGame(s);
     }
   }
+  // coming back day after day pays a little more each day, up to a week
+  visitStreak() {
+    const g = this.game;
+    const s = g.save;
+    const today = dayKey(Date.now());
+    const v = (s.visit = s.visit || { key: '', streak: 0, best: 0 });
+    if (v.key === today) return;
+    const yesterday = dayKey(Date.now() - 864e5);
+    v.streak = v.key === yesterday ? v.streak + 1 : 1;
+    v.best = Math.max(v.best || 0, v.streak);
+    v.key = today;
+    const day = Math.min(v.streak, 7);
+    const cash = 150 * day;
+    g.addMoney(cash, 'daily visit');
+    this.xp(20 * day, 'Daily visit');
+    g.ui.toast(v.streak > 1 ? `Day ${v.streak} in a row in Monsoon City: ₹${cash}` : `Welcome back: ₹${cash} for today’s visit. Come back tomorrow for more.`, 'good', 5000);
+    saveGame(s, true);
+  }
   bump(id, n = 1) {
     if (this.game.stories) this.game.stories.onBump(id, n);
     this.ensureDaily();
@@ -1385,6 +1403,12 @@ export class Activities {
       el('div', { class: 'bar' }, el('div', { style: `width:${Math.round((L.into / L.need) * 100)}%` })),
       el('p', { style: 'margin-top:6px' }, `${L.need - L.into} XP to level ${L.level + 1}.`)));
     this.ensureDaily();
+    if (s.visit && s.visit.streak) {
+      const st = Math.min(s.visit.streak, 7);
+      body.append(el('div', { class: 'card' },
+        el('div', { class: 'row' }, el('h3', {}, `Visit streak: ${s.visit.streak} day${s.visit.streak > 1 ? 's' : ''}`), el('span', { class: 'small' }, `best ${s.visit.best}`)),
+        el('p', { class: 'small' }, st < 7 ? `Tomorrow pays ₹${150 * (st + 1)}. The daily reward grows each day you come back, up to ₹1,050 on day 7.` : 'You’re on the full ₹1,050 a day. Keep it going.')));
+    }
     const dc = el('div', { class: 'card' }, el('h3', {}, 'Today’s challenges'));
     for (const id of s.daily.ids) {
       const def = DAILY_POOL.find((x) => x.id === id);

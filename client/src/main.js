@@ -33,6 +33,7 @@ import { SkyLife } from './skylife.js';
 import { Badges } from './badges.js';
 import { Police } from './police.js';
 import { Waterfall, FALLS } from './waterfall.js';
+import { SeaLife } from './sealife.js';
 import { setButton } from './icons.js';
 import { startTitleScene } from './titlescene.js';
 
@@ -254,6 +255,7 @@ class Game {
     this.badges = new Badges(this);
     this.police = new Police(this);
     this.waterfall = new Waterfall(this);
+    this.sealife = new SeaLife(this);
     this.activities.rebuildPerson();
     this.ui.money(s.money);
     this.setupPhone();
@@ -714,6 +716,7 @@ class Game {
     this.badges.update(dt);
     this.police.update(dt);
     this.waterfall.update(dt);
+    this.sealife.update(dt, weather);
 
     // camera
     const f = this.focus;

@@ -11,6 +11,7 @@ export const ROUND_TYPES = {
   parcel: { name: 'Parcel Grab', min: 2, desc: 'Grab the glowing parcel and keep it. Bump the holder to steal it.' },
   race: { name: 'Splash Race', min: 1, desc: 'Hit every checkpoint first. Any vehicle goes.' },
   treasure: { name: 'Treasure Drop', min: 1, desc: 'A chest has landed somewhere. First one there takes it.' },
+  mango: { name: 'Mango Rush', min: 1, desc: 'Ripe mangoes have fallen all over the streets. Grab the most.' },
   flood: { name: 'Flood Rush', min: 1, desc: 'People are stranded by the flood. Carry the most to the relief camp.' },
 };
 

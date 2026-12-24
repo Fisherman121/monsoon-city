@@ -78,3 +78,36 @@ test('a kicked ball scores on Lal Maidan', async (t) => {
   assert.ok(c.msgs.find((m) => m.t === 'rxp' && m.why === 'Goal!'));
   c.ws.close();
 });
+
+test('mango rush: grabbing a mango scores', async (t) => {
+  const port = PORT + 2;
+  const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(port), ROUND_SCALE: '0.01', ROUND_FORCE: 'mango' }, stdio: 'pipe' });
+  t.after(() => srv.kill());
+  await new Promise((r) => srv.stdout.on('data', (d) => String(d).includes('server on') && r()));
+  const c = await new Promise((resolve, reject) => {
+    const ws = new WebSocket(`ws://localhost:${port}`);
+    const msgs = [];
+    ws.on('message', (d) => msgs.push(JSON.parse(d)));
+    ws.on('open', () => resolve({ ws, msgs, send: (m) => ws.send(JSON.stringify(m)) }));
+    ws.on('error', reject);
+  });
+  c.send({ t: 'hello', v: 3, name: 'Asha', color: '#ff0000', pid: 'm1' });
+  c.send({ t: 's', p: [-7040, 20, 1000, 0, 0, 0, 0] });
+  let live = null;
+  for (let i = 0; i < 40 && !live; i++) {
+    await wait(100);
+    live = c.msgs.filter((m) => m.t === 'round' && m.r.type === 'mango' && m.r.phase === 'live').pop();
+  }
+  assert.ok(live, 'a mango round went live');
+  const item = live.r.items[0];
+  assert.ok(live.r.items.length > 10);
+  c.send({ t: 's', p: [Math.round(item.x * 10), 20, Math.round(item.z * 10), 0, 0, 0, 0] });
+  await wait(150);
+  c.send({ t: 'rgrab', id: item.id });
+  await wait(200);
+  const after = c.msgs.filter((m) => m.t === 'round' && m.r.type === 'mango').pop();
+  const wel = c.msgs.find((m) => m.t === 'welcome');
+  assert.equal(after.r.scores[wel.id], 1);
+  assert.ok(!after.r.items.find((q) => q.id === item.id));
+  c.ws.close();
+});

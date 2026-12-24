@@ -363,11 +363,28 @@ export function makeVehicle(type, color, opts = {}) {
   const c = color || '#c0392b';
   if (type === 'bicycle') {
     root.add(merged((b) => {
-      b.box(0, 0.55, 0, 0.06, 0.06, 1.0, c);
-      b.box(0, 0.55, -0.15, 0.06, 0.4, 0.06, c);
-      b.box(0, 0.95, -0.15, 0.25, 0.06, 0.3, '#222');
-      b.box(0, 0.55, 0.45, 0.06, 0.5, 0.06, '#666');
-      b.box(0, 1.05, 0.45, 0.6, 0.05, 0.05, '#333');
+      // diamond frame: top tube, down tube, seat tube, stays, fork
+      const tube = (z0, y0, z1, y1, t = 0.05, col = c) => {
+        for (const sx of [-1, 1]) {
+          const x = sx * t / 2;
+          b.quad([x, y0 - t / 2, z0], [x, y0 + t / 2, z0], [x, y1 + t / 2, z1], [x, y1 - t / 2, z1], col);
+          b.quad([x, y0 + t / 2, z0], [x, y0 - t / 2, z0], [x, y1 - t / 2, z1], [x, y1 + t / 2, z1], col);
+        }
+        b.quad([-t / 2, y0 + t / 2, z0], [t / 2, y0 + t / 2, z0], [t / 2, y1 + t / 2, z1], [-t / 2, y1 + t / 2, z1], col);
+        b.quad([t / 2, y0 + t / 2, z0], [-t / 2, y0 + t / 2, z0], [-t / 2, y1 + t / 2, z1], [t / 2, y1 + t / 2, z1], col);
+      };
+      tube(-0.12, 0.92, 0.38, 0.9); // top tube
+      tube(-0.05, 0.38, 0.38, 0.86); // down tube
+      tube(-0.12, 0.95, -0.05, 0.38); // seat tube
+      tube(-0.05, 0.38, -0.55, 0.35); // chain stay
+      tube(-0.12, 0.92, -0.55, 0.35); // seat stay
+      tube(0.38, 0.95, 0.55, 0.35, 0.045, '#777'); // fork
+      b.box(0, 0.98, -0.14, 0.14, 0.06, 0.26, '#1e1e1e'); // saddle
+      b.box(0, 0.95, -0.14, 0.03, 0.05, 0.03, '#555');
+      b.box(0, 1.08, 0.4, 0.56, 0.04, 0.04, '#333'); // handlebar
+      b.box(0, 0.95, 0.4, 0.04, 0.14, 0.04, '#555');
+      b.box(0.05, 0.33, -0.05, 0.02, 0.1, 0.1, '#888'); // chainring
+      b.box(0, 0.4, 0.55, 0.12, 0.04, 0.3, '#888'); // carrier rack
     }));
     wheels.push(wheel(0.35, 0.06, 0, 0.35, 0.55), wheel(0.35, 0.06, 0, 0.35, -0.55));
     seats = [[0, 0.55, -0.18]];
@@ -535,12 +552,16 @@ export function makeVehicle(type, color, opts = {}) {
     if (sports) seats = seats.slice(0, 2);
   } else if (type === 'boat') {
     root.add(merged((b) => {
-      b.box(0, 0, -0.3, 2.0, 0.7, 4.0, c);
-      b.pyramid(0, 0, 1.7, 2.0, 1.0, 0.0001, c);
-      b.gable(0, 0, 2.2, 1.0, 2.0, 0.7, c, Math.PI / 2);
-      b.box(0, 0.7, -0.3, 1.8, 0.05, 3.8, '#e8e1d0');
-      b.box(0, 0.7, 0.6, 1.4, 0.7, 0.1, '#a9cce3');
-      b.box(0, 0.7, -2.0, 0.5, 0.6, 0.4, '#333');
+      // a speedboat hull: pointed bow, flat stern, a deck and a windscreen
+      prism(b, [[-2.3, 0.0], [1.2, -0.05], [2.45, 0.45], [2.4, 0.75], [-2.3, 0.75]], 1.0, c);
+      b.box(0, 0.75, -0.6, 1.8, 0.06, 3.3, '#e8e1d0');
+      prism(b, [[1.0, 0.75], [2.35, 0.75], [1.4, 0.95]], 0.85, '#e8e1d0');
+      b.box(0, 0.2, 0, 2.02, 0.12, 4.0, '#f4f1ea');
+      b.box(0, 0.78, 0.55, 1.5, 0.55, 0.06, '#a9cce3');
+      b.box(0, 0.78, -0.25, 1.4, 0.45, 0.5, '#2c3e50'); // seats
+      b.box(0, 0.78, -1.3, 1.4, 0.45, 0.5, '#2c3e50');
+      b.box(0, 0.4, -2.45, 0.5, 0.8, 0.4, '#333'); // outboard
+      b.box(0, -0.2, -2.55, 0.15, 0.5, 0.2, '#333');
     }));
     seats = [[-0.4, 0.75, 0], [0.4, 0.75, 0], [-0.4, 0.75, -1.1], [0.4, 0.75, -1.1]];
   } else if (type === 'bus' || type === 'truck') {
@@ -614,27 +635,69 @@ export function makeVehicle(type, color, opts = {}) {
 export const PAINTS = ['#c0392b', '#2471a3', '#f1c40f', '#27ae60', '#ecf0f1', '#2c3e50', '#e67e22', '#8e44ad', '#16a085', '#e84393'];
 
 // Train car for the loop line.
+// Extrude a convex cross-section [[x, y], ...] along z = -hz..hz.
+function extrudeZ(b, pts, hz, color) {
+  const n = pts.length;
+  let cx = 0, cy = 0;
+  for (const [x, y] of pts) {
+    cx += x / n;
+    cy += y / n;
+  }
+  const C = [cx, cy, 0];
+  const out = (q, col) => {
+    const a = q[0], bb = q[1], d = q[q.length - 1];
+    const ux = bb[0] - a[0], uy = bb[1] - a[1], uz = bb[2] - a[2];
+    const vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    let mx = 0, my = 0, mz = 0;
+    for (const p of q) {
+      mx += p[0] / q.length;
+      my += p[1] / q.length;
+      mz += p[2] / q.length;
+    }
+    const ok = nx * (mx - C[0]) + ny * (my - C[1]) + nz * (mz - C[2]) >= 0;
+    if (q.length === 4) ok ? b.quad(q[0], q[1], q[2], q[3], col) : b.quad(q[0], q[3], q[2], q[1], col);
+    else ok ? b.tri(q[0], q[1], q[2], col) : b.tri(q[0], q[2], q[1], col);
+  };
+  for (let i = 0; i < n; i++) {
+    const [x0, y0] = pts[i];
+    const [x1, y1] = pts[(i + 1) % n];
+    out([[x0, y0, -hz], [x1, y1, -hz], [x1, y1, hz], [x0, y0, hz]], color);
+  }
+  for (const sz of [-1, 1]) for (let i = 1; i < n - 1; i++) out([[pts[0][0], pts[0][1], sz * hz], [pts[i][0], pts[i][1], sz * hz], [pts[i + 1][0], pts[i + 1][1], sz * hz]], color);
+}
+
 export function makeTrainCar(first, last) {
   return merged((b, gl) => {
     const L = 18.6;
-    b.box(0, 0.6, 0, 3.0, 3.2, L, '#1a8a7a', { topColor: '#c7ccd1' });
-    b.box(0, 0.6, 0, 3.02, 0.6, L + 0.02, '#f2c12e');
+    // suburban local: rounded roof, maroon and cream, open doorways
+    extrudeZ(b, [[-1.5, 0.6], [1.5, 0.6], [1.5, 3.3], [1.2, 3.75], [0, 3.9], [-1.2, 3.75], [-1.5, 3.3]], L / 2, '#7a1f2b');
+    b.box(0, 1.45, 0, 3.03, 1.5, L + 0.02, '#efe3c2');
     for (let i = -3; i <= 3; i++) {
-      b.box(-1.51, 2.0, i * 2.4, 0.03, 1.0, 1.6, '#bcd9ea');
-      b.box(1.51, 2.0, i * 2.4, 0.03, 1.0, 1.6, '#bcd9ea');
+      for (const x of [-1.52, 1.52]) {
+        b.box(x, 1.75, i * 2.4, 0.03, 1.0, 1.5, '#2b3a4a');
+        for (let k = 0; k < 3; k++) b.box(x * 1.002, 1.85 + k * 0.3, i * 2.4, 0.035, 0.03, 1.5, '#9aa0a5');
+      }
     }
     for (const z of [-L / 4, L / 4]) {
-      b.box(-1.52, 0.7, z, 0.03, 2.6, 1.4, '#2d3436');
-      b.box(1.52, 0.7, z, 0.03, 2.6, 1.4, '#2d3436');
+      for (const x of [-1.53, 1.53]) {
+        b.box(x, 0.65, z, 0.03, 2.55, 1.5, '#1b1b1b');
+        b.box(x * 1.003, 0.65, z - 0.78, 0.04, 2.55, 0.06, '#c7ccd1');
+        b.box(x * 1.003, 0.65, z + 0.78, 0.04, 2.55, 0.06, '#c7ccd1');
+      }
     }
     if (first) {
-      b.box(0, 2.0, L / 2 + 0.01, 2.4, 1.0, 0.03, '#bcd9ea');
-      gl.box(-0.9, 1.1, L / 2 + 0.03, 0.4, 0.25, 0.04, '#fff7d6');
-      gl.box(0.9, 1.1, L / 2 + 0.03, 0.4, 0.25, 0.04, '#fff7d6');
+      b.box(0, 0.6, L / 2 - 0.1, 3.0, 3.3, 0.3, '#f2c12e');
+      b.box(0, 2.0, L / 2 + 0.06, 2.4, 1.0, 0.03, '#2b3a4a');
+      gl.box(-0.9, 1.1, L / 2 + 0.08, 0.4, 0.25, 0.04, '#fff7d6');
+      gl.box(0.9, 1.1, L / 2 + 0.08, 0.4, 0.25, 0.04, '#fff7d6');
+      gl.box(0, 3.4, L / 2 + 0.06, 1.2, 0.25, 0.03, '#ffb24a');
+      // pantograph
+      b.box(0, 3.9, L / 2 - 4, 0.08, 0.9, 0.08, '#444');
+      b.box(0, 4.8, L / 2 - 4, 1.4, 0.06, 0.12, '#444');
     }
     if (last) gl.box(0, 1.1, -L / 2 - 0.03, 0.4, 0.25, 0.04, '#ff2b2b');
-    b.box(0, 3.8, 0, 0.6, 0.6, 2, '#555');
-    b.box(0, 0.2, L / 2 - 2.5, 2.2, 0.5, 2.5, '#2d3436');
-    b.box(0, 0.2, -L / 2 + 2.5, 2.2, 0.5, 2.5, '#2d3436');
+    b.box(0, 0.15, L / 2 - 2.5, 2.2, 0.5, 2.5, '#2d3436');
+    b.box(0, 0.15, -L / 2 + 2.5, 2.2, 0.5, 2.5, '#2d3436');
   });
 }

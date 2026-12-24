@@ -35,6 +35,7 @@ const DAILY_POOL = [
   { id: 'goal', text: 'Score a goal on Lal Maidan', goal: 1 },
   { id: 'talk', text: 'Chat with 3 people around town', goal: 3 },
   { id: 'dog', text: 'Make friends with a street dog', goal: 1 },
+  { id: 'nearmiss', text: 'Pull off 8 near misses in traffic', goal: 8 },
 ];
 
 export const UNLOCKS = [
@@ -1354,6 +1355,7 @@ export class Activities {
     // drift and air for challenges
     if (g.driving) {
       const v = g.driving.veh;
+      this.nearMisses(v, dt);
       if (v.drift > 3 && !v.airborne) {
         this.driftAcc += Math.abs(v.speed) * dt;
         if (this.driftAcc > 10) {
@@ -1373,6 +1375,45 @@ export class Activities {
     for (const m of this.shellMeshes.values()) m.rotation.y = tt * 1.5;
     for (const b of this.beacons.values()) b.children[0].rotation.z = tt;
     void weather;
+  }
+
+  // threading past traffic at speed without touching it
+  nearMisses(v, dt) {
+    const g = this.game;
+    this.nmT = Math.max(0, (this.nmT || 0) - dt);
+    if (this.nmT === 0) this.nmCombo = 0;
+    const sp = Math.abs(v.speed);
+    if (sp < 12 || v.airborne || v.spec.boat || !g.traffic) return;
+    const now = performance.now();
+    const p = v.pos;
+    const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw);
+    for (const c of g.traffic.cars) {
+      if (c.nm > now) continue;
+      const dx = c.x - p.x, dz = c.z - p.z;
+      const along = dx * fx + dz * fz;
+      const side = Math.abs(dx * fz - dz * fx);
+      // it went from ahead of us to behind us this frame, close but clear
+      const prev = c.nmPrev;
+      c.nmPrev = along;
+      if (prev === undefined || !(prev > 0 && along <= 0) || prev > 12) continue;
+      if (side > v.spec.wid / 2 + 2.6 || side < v.spec.wid / 2 + 0.6) continue;
+      c.nm = now + 4000;
+      // a scrape doesn't count, and a crash ends the chain
+      if (v.hitAt && now - v.hitAt < 1500) {
+        this.nmCombo = 0;
+        continue;
+      }
+      this.nmCombo = (this.nmCombo || 0) + 1;
+      this.nmT = 4;
+      const k = Math.min(this.nmCombo, 6);
+      g.ui.center(k > 1 ? `NEAR MISS ×${k}` : 'NEAR MISS', 900);
+      g.sound.play('whoosh');
+      g.save.money += 15 * k;
+      g.ui.money(g.save.money);
+      this.xp(6 * k, 'Near miss');
+      this.bump('nearmiss');
+      g.save.stats.nearMisses = (g.save.stats.nearMisses || 0) + 1;
+    }
   }
 
   updateJobMarkers2() {

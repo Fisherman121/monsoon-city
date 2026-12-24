@@ -167,6 +167,11 @@ export class Sound {
       case 'chat':
         this.tone(1200, 0.05, 'sine', 0.05);
         break;
+      case 'whoosh':
+        this.burst(900, 0.35, 0.14, 'bandpass');
+        this.burst(2200, 0.18, 0.06, 'bandpass', 0.05);
+        this.tone(1760, 0.09, 'triangle', 0.04, 2637, 0.04);
+        break;
       case 'temple':
         // a brass bell: a low ring with a bright strike, struck twice
         for (const d of [0, 0.45]) {

@@ -32,6 +32,7 @@ import { Crossings } from './crossings.js';
 import { SkyLife } from './skylife.js';
 import { Badges } from './badges.js';
 import { Police } from './police.js';
+import { Waterfall, FALLS } from './waterfall.js';
 import { setButton } from './icons.js';
 import { startTitleScene } from './titlescene.js';
 
@@ -252,6 +253,7 @@ class Game {
     this.skylife = new SkyLife(this);
     this.badges = new Badges(this);
     this.police = new Police(this);
+    this.waterfall = new Waterfall(this);
     this.activities.rebuildPerson();
     this.ui.money(s.money);
     this.setupPhone();
@@ -711,6 +713,7 @@ class Game {
     this.skylife.update(dt, weather);
     this.badges.update(dt);
     this.police.update(dt);
+    this.waterfall.update(dt);
 
     // camera
     const f = this.focus;

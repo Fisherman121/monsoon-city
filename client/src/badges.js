@@ -16,6 +16,7 @@ export const BADGES = [
   { id: 'shell50', name: 'Shell hoarder', desc: 'Find 50 golden shells', test: (s) => s.finds.length >= 50 },
   { id: 'views4', name: 'Lookout', desc: 'Reach 4 viewpoints', test: (s) => s.views.length >= 4 },
   { id: 'explore', name: 'Every corner', desc: 'Explore half the island', test: (s, g) => g.exploredCount() >= g.landChunks / 2 },
+  { id: 'falls', name: 'Chasing waterfalls', desc: 'Find Dhundh Falls in the hills', test: (s) => !!s.fallsSeen },
   { id: 'jump40', name: 'Flight time', desc: 'Jump 40 m off a stunt ramp', test: (s) => maxJump(s) >= 40 },
   { id: 'story1', name: 'Good neighbour', desc: 'Finish a city story', test: (s) => !!(s.stories && s.stories.done.length >= 1) },
   { id: 'story4', name: 'Everyone knows you', desc: 'Finish all four city stories', test: (s) => !!(s.stories && s.stories.done.length >= 4) },

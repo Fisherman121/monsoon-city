@@ -164,6 +164,13 @@ export class Sound {
     }
   }
 
+  // the level 3 unlock: a little tune instead of a plain horn
+  tuneHorn() {
+    if (!this.ok) return;
+    const notes = [523, 659, 784, 659, 880];
+    notes.forEach((f, i) => this.tone(f, 0.13, 'square', 0.05, 0, i * 0.12));
+  }
+
   horn(type, x, z) {
     if (!this.ok) return;
     let vol = 0.12;

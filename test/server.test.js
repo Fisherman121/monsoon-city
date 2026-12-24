@@ -50,3 +50,31 @@ test('two players see each other, chat and ride together', async (t) => {
   assert.ok(b.msgs.find((m) => m.t === 'leave'));
   b.ws.close();
 });
+
+test('a kicked ball scores on Lal Maidan', async (t) => {
+  const { FIELD } = await import('../shared/world.js');
+  const port = PORT + 1;
+  const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(port) }, stdio: 'pipe' });
+  t.after(() => srv.kill());
+  await new Promise((r) => srv.stdout.on('data', (d) => String(d).includes('server on') && r()));
+  const c = await new Promise((resolve, reject) => {
+    const ws = new WebSocket(`ws://localhost:${port}`);
+    const msgs = [];
+    ws.on('message', (d) => msgs.push(JSON.parse(d)));
+    ws.on('open', () => resolve({ ws, msgs, send: (m) => ws.send(JSON.stringify(m)) }));
+    ws.on('error', reject);
+  });
+  c.send({ t: 'hello', v: 3, name: 'Kiran', color: '#0000ff', pid: 'k1' });
+  await wait(100);
+  c.send({ t: "s", p: [Math.round((FIELD.x + 1) * 10), 30, Math.round(FIELD.z * 10), 0, 0, 0, 0] });
+  await wait(250);
+  assert.ok(c.msgs.some((m) => m.t === 'snap' && m.b), 'snapshots carry the ball near the pitch');
+  c.send({ t: 'kick', vx: -40, vy: 5, vz: 0 });
+  await wait(4000);
+  const goal = c.msgs.find((m) => m.t === 'goal');
+  assert.ok(goal, 'goal broadcast');
+  assert.equal(goal.by, 'Kiran');
+  assert.deepEqual(goal.score, [0, 1]);
+  assert.ok(c.msgs.find((m) => m.t === 'rxp' && m.why === 'Goal!'));
+  c.ws.close();
+});

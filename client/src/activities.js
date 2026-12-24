@@ -29,6 +29,8 @@ const DAILY_POOL = [
   { id: 'snack', text: 'Buy a snack from a shop', goal: 1 },
   { id: 'explore', text: 'Discover 6 new areas', goal: 6 },
   { id: 'wave', text: 'Wave at another player', goal: 1 },
+  { id: 'fish', text: 'Catch 3 fish', goal: 3 },
+  { id: 'goal', text: 'Score a goal on Lal Maidan', goal: 1 },
 ];
 
 export const UNLOCKS = [
@@ -88,6 +90,7 @@ export class Activities {
       const unlocked = UNLOCKS.filter((u) => u.lvl > before && u.lvl <= after);
       this.game.ui.toast(`You're now level ${after}: ${rankName(after)}.${unlocked.length ? ' Unlocked: ' + unlocked.map((u) => u.name).join(', ') + '.' : ''}`, 'good', 6000);
       this.game.net.send({ t: 'lvl', lvl: after });
+      if (unlocked.some((u) => u.kind === 'umbrella')) this.rebuildPerson();
     }
     saveGame(s);
   }
@@ -205,6 +208,17 @@ export class Activities {
           }
         }
       }
+    // fishing from the shore, a jetty or the creek bank
+    if (!g.driving && g.walker.onGround && g.walker.mode === 'walk' && !best) {
+      const w = g.walker;
+      const fx = Math.sin(w.yaw), fz = Math.cos(w.yaw);
+      const water = g.env.state.water;
+      const ax = p.x + fx * 2.5, az = p.z + fz * 2.5;
+      if (water - terrainHeight(ax, az) > 0.8 && water - terrainHeight(p.x, p.z) < 0.3) {
+        if (this.fishing) return this.fishing.prompt();
+        return { label: 'Cast a fishing line', use: () => this.startFishing() };
+      }
+    }
     // landmarks
     const wh = LANDMARKS.wheel;
     if (Math.hypot(p.x - wh.x, p.z - wh.z) < 9) return { label: 'Ride the Big Wheel (₹50)', use: () => this.rideWheel() };
@@ -274,16 +288,36 @@ export class Activities {
     const next = colors[(cur + 1) % colors.length];
     g.save.shirt = next;
     saveGame(g.save);
-    // rebuild the player model with the new shirt
+    this.rebuildPerson();
+    g.ui.toast(`${name}: new shirt! Use it again for another colour. Other players see it next time you join.`, 'good');
+  }
+
+  // rebuild the player's model (new shirt or umbrella colour)
+  rebuildPerson() {
+    const g = this.game;
     const old = g.person;
+    if (!old || !old.parent) return;
     const parent = old.parent;
-    const np = makePerson({ shirt: next, skin: old.userData.skin || SKIN_TONES[0], hair: HAIR[0], umbrella: this.umbrellaColor() });
+    const np = makePerson({ shirt: g.save.shirt, skin: old.userData.skin || SKIN_TONES[0], hair: old.userData.hair || HAIR[0], umbrella: this.umbrellaColor() });
     np.position.copy(old.position);
     np.rotation.copy(old.rotation);
+    np.visible = old.visible;
     parent.remove(old);
     parent.add(np);
     g.person = np;
-    g.ui.toast(`${name}: new shirt! Use it again for another colour. Other players see it next time you join.`, 'good');
+  }
+
+  trailColor() {
+    const lvl = this.level();
+    const u = UNLOCKS.filter((x) => x.kind === 'trail' && x.lvl <= lvl).pop();
+    return u ? u.value : null;
+  }
+  unlockedPaints() {
+    const lvl = this.level();
+    return UNLOCKS.filter((x) => x.kind === 'paint' && x.lvl <= lvl).map((x) => x.value);
+  }
+  musicalHorn() {
+    return this.level() >= 3;
   }
 
   umbrellaColor() {
@@ -387,6 +421,97 @@ export class Activities {
       },
     };
     g.ui.toast('Enjoy the view!', 'good');
+  }
+
+  // ------------------------------------------------------------ fishing
+  startFishing() {
+    const g = this.game;
+    const self = this;
+    const wait = 2.5 + Math.random() * 5;
+    this.fishing = {
+      t: 0, wait, bite: false,
+      prompt() {
+        return this.bite ? { label: 'Bite! Reel it in!', use: () => self.reel(true) } : { label: 'Waiting for a bite… (press to stop)', use: () => self.reel(false) };
+      },
+    };
+    g.sound.play('splash');
+    g.ui.toast('Line cast. Wait for a bite, then press E quickly.', '', 2500);
+  }
+
+  reel(tried) {
+    const g = this.game;
+    const f = this.fishing;
+    this.fishing = null;
+    if (!f) return;
+    if (!tried) return g.ui.toast('You pack up your line.', '', 1500);
+    if (!f.bite) return g.ui.toast('Too early, nothing on the hook.', 'warn', 1800);
+    const rain = g.env.state.rain > 0.3;
+    const r = Math.random();
+    const catches = [
+      [0.02, 'a golden mahseer!', 1500, 150],
+      [0.1, 'a big surmai', 250, 40],
+      [0.28, 'a silver pomfret', 120, 25],
+      [0.5, 'a bunch of prawns', 90, 20],
+      [0.8, 'a bombil', 60, 15],
+      [1.0, 'an old chappal', 0, 5],
+    ];
+    const roll = rain ? r * 0.8 : r;
+    const c = catches.find((x) => roll < x[0]);
+    g.sound.play(c[2] > 200 ? 'win' : 'pickup');
+    if (c[2] > 0) g.addMoney(c[2], `for ${c[1]}`);
+    else g.ui.toast(`You caught ${c[1]}. Lovely.`, '', 3000);
+    this.xp(c[3], 'Fishing');
+    g.save.stats.fish = (g.save.stats.fish || 0) + 1;
+    this.bump('fish');
+  }
+
+  updateFishing(dt) {
+    const f = this.fishing;
+    if (!f) return;
+    const g = this.game;
+    if (g.driving || g.walker.speed > 1.5) {
+      this.fishing = null;
+      return;
+    }
+    f.t += dt;
+    if (!f.bite && f.t > f.wait) {
+      f.bite = true;
+      f.biteT = 0;
+      g.sound.play('splash');
+      g.ui.center('Bite!', 900);
+    }
+    if (f.bite) {
+      f.biteT += dt;
+      if (f.biteT > 1.1) {
+        this.fishing = null;
+        g.ui.toast('It got away!', 'warn', 1800);
+      }
+    }
+  }
+
+  // ------------------------------------------------------------ getting started
+  tutorial() {
+    const g = this.game;
+    const s = g.save;
+    s.tut = s.tut || 0;
+    const steps = [
+      { text: g.input.touch ? 'Move with the left thumbstick. Push it all the way to run.' : 'Move with W A S D. Hold Shift to run.', done: () => (this.walked || 0) > 30 },
+      { text: g.input.touch ? 'Walk up to a scooter or car and tap Get in.' : 'Walk up to a scooter or car and press E to get in.', done: () => !!g.driving },
+      { text: g.input.touch ? 'Tap Phone, then start a Delivery from Jobs.' : 'Press P for your phone, then start a Delivery from Jobs.', done: () => !!this.job || s.stats.deliveries > 0 },
+      { text: 'Finish the delivery before the timer runs out.', done: () => s.stats.deliveries > 0 },
+      { text: 'Find a golden shell. Try the rooftops and the beach.', done: () => s.finds.length > 0 },
+    ];
+    if (s.tut >= steps.length) return null;
+    const st = steps[s.tut];
+    if (st.done()) {
+      s.tut++;
+      g.addMoney(200, 'getting started');
+      this.xp(40, 'Getting started');
+      g.sound.play('checkpoint');
+      saveGame(s);
+      return this.tutorial();
+    }
+    return { title: `Getting started ${s.tut + 1}/${steps.length}`, text: st.text };
   }
 
   // ------------------------------------------------------------ jobs
@@ -665,6 +790,14 @@ export class Activities {
     this.bump('train');
     this.xp(25, 'Train ride');
   }
+  onKnockStall(x, z) {
+    const g = this.game;
+    g.effects.debris(x, groundHeight(x, z) + 1, z, 10);
+    const lines = ['The stall owner shouts something about your mother.', 'Mangoes everywhere!', 'That was somebody’s whole day of work.', '"Pay for that!" ₹50 gone.'];
+    const i = Math.floor(Math.random() * lines.length);
+    g.ui.toast(lines[i], 'warn', 2500);
+    if (i === 3) g.addMoney(-50);
+  }
   onBumpPed() {
     this.game.ui.toast('Watch where you are going!', 'warn', 1500);
   }
@@ -771,6 +904,7 @@ export class Activities {
       if (m.money) g.addMoney(m.money, m.why);
       if (m.xp) this.xp(m.xp, m.why);
       if (m.rank === 1) g.sound.play('win');
+      if (m.why === 'Goal!') this.bump('goal');
     } else if (m.t === 'board') this.board = m.board;
     else if (m.t === 'rmsg') g.ui.toast(m.m, m.kind || '', 3500);
   }
@@ -923,6 +1057,12 @@ export class Activities {
       }
     }
     this.updateRound(dt);
+    this.updateFishing(dt);
+    if (!g.driving && !g.riding) this.walked = (this.walked || 0) + g.walker.speed * dt;
+    if (!this.job && (!this.round || this.round.phase === 'idle' || this.round.phase === 'results')) {
+      const tut = this.tutorial();
+      g.ui.objective(tut);
+    }
     // drift and air for challenges
     if (g.driving) {
       const v = g.driving.veh;

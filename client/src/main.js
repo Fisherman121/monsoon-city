@@ -21,6 +21,8 @@ import { Net } from './net.js';
 import { Sound } from './audio.js';
 import { Activities } from './activities.js';
 import { VIEWPOINTS } from '../../shared/places.js';
+import { Football } from './football.js';
+import { Effects } from './effects.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -152,6 +154,9 @@ class Game {
     this.trains = new Trains(this);
     this.traffic = new Traffic(this);
     this.activities = new Activities(this);
+    this.football = new Football(this);
+    this.effects = new Effects(this);
+    this.activities.rebuildPerson();
     this.ui.money(s.money);
     this.setupPhone();
 
@@ -420,6 +425,11 @@ class Game {
         this.cam.shake = ent.veh.impact * 0.6;
         this.sound.play('crash', ent.veh.impact);
         if (ent.veh.hitOther && ent.veh.hitOther.onHit) ent.veh.hitOther.onHit(ent.veh);
+        const ob = ent.veh.hitObstacle;
+        if (ob && ob.kind === 'stall' && ent.veh.hitSpeed > 5 && !(ob.cool > performance.now())) {
+          ob.cool = performance.now() + 20000;
+          this.activities.onKnockStall(ob.x, ob.z);
+        }
         ent.veh.impact = 0;
       }
       if (ent.veh.landed > 0.5) {
@@ -502,6 +512,8 @@ class Game {
     this.traffic.update(dt, t, weather);
     this.net.update(dt, t);
     this.activities.update(dt, t, weather);
+    this.football.update(dt);
+    this.effects.update(dt);
 
     // camera
     const f = this.focus;
@@ -579,7 +591,8 @@ class Game {
 
   honk() {
     const type = this.driving ? this.driving.type : 'foot';
-    this.sound.horn(type);
+    if (this.driving && this.activities.musicalHorn() && this.save.tuneHorn !== false) this.sound.tuneHorn();
+    else this.sound.horn(type);
     this.net.horn();
     this.traffic.scare(this.focus);
   }
@@ -689,7 +702,7 @@ class Game {
       card.append(row, el('p', {}, `${spec.desc} Top speed ${Math.round(spec.max * 3.6)} km/h.`));
       if (owned) {
         const paints = el('div', { class: 'swatches' });
-        for (const c of PAINTS) {
+        for (const c of [...PAINTS, ...this.activities.unlockedPaints()]) {
           const b = el('button', { class: 'swatch' + ((s.paint[type] || '') === c ? ' on' : ''), style: `background:${c};width:24px;height:24px`, onclick: () => {
             s.paint[type] = c;
             saveGame(s);

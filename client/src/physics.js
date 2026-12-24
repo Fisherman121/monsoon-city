@@ -29,7 +29,7 @@ function obstaclesNear(x, z) {
         for (const t of c.trees) c.obs.push({ x: t.x, z: t.z, r: t.type === 'banyan' ? 1.0 * t.s : 0.35 * t.s });
         for (const p of c.props) {
           const r = p.t === 'lamp' ? 0.2 : p.t === 'stall' ? 1.4 : p.t === 'tank' ? 7.2 : p.t === 'bandstand' ? 6.2 : p.t === 'busstop' ? 1.2 : p.t === 'radio' ? 4 : 0;
-          if (r) c.obs.push({ x: p.x, z: p.z, r });
+          if (r) c.obs.push({ x: p.x, z: p.z, r, kind: p.t });
         }
       }
       for (const o of c.obs) if (Math.abs(o.x - x) < 12 && Math.abs(o.z - z) < 12) out.push(o);
@@ -80,7 +80,7 @@ export function collide(pos, radius, h, step, extra) {
       const d = Math.sqrt(d2);
       pos.x = o.x + (dx / d) * rr;
       pos.z = o.z + (dz / d) * rr;
-      hit = { nx: dx / d, nz: dz / d, obstacle: true };
+      hit = { nx: dx / d, nz: dz / d, obstacle: o };
     }
   }
   if (extra) {
@@ -461,6 +461,7 @@ export class Vehicle {
         this.vx *= 0.8;
         this.vz *= 0.8;
         this.hitOther = hit.other || null;
+        this.hitObstacle = hit.obstacle || null;
         this.hitSpeed = hard;
       }
       const f2 = this.vx * nfx + this.vz * nfz;

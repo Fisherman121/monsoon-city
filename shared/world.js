@@ -520,6 +520,12 @@ function makeBuilding(r, style, x, z, w, d, h, color) {
   };
 }
 
+// The football pitch on Lal Maidan, next to the relief camp.
+export const FIELD = (() => {
+  const d = DISTRICTS.find((q) => q.id === 'maidan');
+  return { cx: chunkOf(d.x), cz: chunkOf(d.z) + 1, x: chunkMin(chunkOf(d.x)) + 64, z: chunkMin(chunkOf(d.z) + 1) + 64, half: 40, goalW: 7, goalH: 3.6 };
+})();
+
 export const LANDMARKS = {
   clockTower: { x: chunkMin(9) + 64, z: chunkMin(33) + 64, name: 'Basti Clock Tower' },
   lighthouse: null, // placed below once the headland is known
@@ -730,6 +736,11 @@ export function genChunk(cx, cz) {
       });
     }
     for (let i = 0; i < 10; i++) addTree(r.range(x0, x0 + 128), r.range(z0, z0 + 128), 'palm', r.range(0.8, 1.2));
+  } else if (t === 'park' && cx === FIELD.cx && cz === FIELD.cz) {
+    out.field = true;
+    out.props.push({ t: 'goal', x: FIELD.x - FIELD.half, z: FIELD.z, rot: 0 });
+    out.props.push({ t: 'goal', x: FIELD.x + FIELD.half, z: FIELD.z, rot: Math.PI });
+    for (let i = 0; i < 10; i++) addTree(left + 3 + i * (W - 6) / 9, top + 3, 'gulmohar', 1);
   } else if (t === 'park') {
     for (let i = 0; i < 24; i++) {
       const edge = r.int(0, 3);

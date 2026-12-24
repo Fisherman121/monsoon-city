@@ -35,6 +35,7 @@ import { Police } from './police.js';
 import { Waterfall, FALLS } from './waterfall.js';
 import { SeaLife } from './sealife.js';
 import { Puddles } from './puddles.js';
+import { Business } from './business.js';
 import { setButton } from './icons.js';
 import { startTitleScene } from './titlescene.js';
 
@@ -165,6 +166,7 @@ class Game {
     this.sound.unlock();
     this.sound.setMusic(this.save.music !== false);
     setTimeout(() => this.activities.visitStreak(), 6000);
+    setTimeout(() => this.business.greet(), 9000);
     // shop signs are painted with the display font, so wait for it briefly
     try {
       await Promise.race([document.fonts.load('28px Bungee'), new Promise((r) => setTimeout(r, 1500))]);
@@ -259,6 +261,7 @@ class Game {
     this.waterfall = new Waterfall(this);
     this.sealife = new SeaLife(this);
     this.puddles = new Puddles(this);
+    this.business = new Business(this);
     this.activities.rebuildPerson();
     this.ui.money(s.money);
     this.setupPhone();
@@ -954,6 +957,7 @@ class Game {
         this.activities.goHome();
       } }, 'Go home'))));
     } else body.append(el('p', { class: 'small' }, 'Knock on a door in any colony or the old town to ask about a room. Your own room is where you start and can always go back to.'));
+    this.business.page(body);
     body.append(el('p', { class: 'small' }, 'Buy vehicles with money from jobs and rounds. Call any vehicle you own and it turns up beside you. Parked vehicles around the city are free to borrow too.'));
     for (const type of VEHICLE_ORDER) {
       const spec = VEHICLES[type];

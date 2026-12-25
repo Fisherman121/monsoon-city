@@ -6,16 +6,31 @@ import { makePerson } from './models.js';
 
 const BUSY = { cbd: 1, market: 1, old: 1 };
 
+// shared by every podium, so posts coming and going leave nothing behind
+let PARTS = null;
+function parts() {
+  if (PARTS) return PARTS;
+  const sh = (geo) => ((geo.userData.shared = true), geo);
+  PARTS = {
+    drum: [sh(new THREE.CylinderGeometry(0.85, 0.95, 0.5, 12)), new THREE.MeshLambertMaterial({ color: '#f6efe1' })],
+    band: [sh(new THREE.CylinderGeometry(0.97, 0.97, 0.14, 12)), new THREE.MeshLambertMaterial({ color: '#d62828' })],
+    pole: [sh(new THREE.CylinderGeometry(0.04, 0.04, 2.6, 5)), new THREE.MeshLambertMaterial({ color: '#2b2f38' })],
+    brolly: [sh(new THREE.ConeGeometry(1.5, 0.6, 8)), new THREE.MeshLambertMaterial({ color: '#f4f1e8', flatShading: true })],
+  };
+  return PARTS;
+}
+
 function podium() {
   const g = new THREE.Group();
-  const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.5, 12), new THREE.MeshLambertMaterial({ color: '#f6efe1' }));
+  const P = parts();
+  const drum = new THREE.Mesh(...P.drum);
   drum.position.y = 0.25;
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.97, 0.97, 0.14, 12), new THREE.MeshLambertMaterial({ color: '#d62828' }));
+  const band = new THREE.Mesh(...P.band);
   band.position.y = 0.3;
   // a striped umbrella over the post
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.6, 5), new THREE.MeshLambertMaterial({ color: '#2b2f38' }));
+  const pole = new THREE.Mesh(...P.pole);
   pole.position.set(0.55, 1.6, 0);
-  const brolly = new THREE.Mesh(new THREE.ConeGeometry(1.5, 0.6, 8), new THREE.MeshLambertMaterial({ color: '#f4f1e8', flatShading: true }));
+  const brolly = new THREE.Mesh(...P.brolly);
   brolly.position.set(0.55, 3.0, 0);
   g.add(drum, band, pole, brolly);
   return g;

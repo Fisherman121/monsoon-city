@@ -299,6 +299,7 @@ export class Net {
         p.tag.position.set(p.x, p.y + 2.9, p.z);
         if (p.vehMesh) {
           this.game.scene.remove(p.vehMesh);
+          p.vehMesh.traverse((o) => o.geometry && !o.geometry.userData.shared && o.geometry.dispose());
           p.vehMesh = null;
         }
         return;
@@ -307,7 +308,10 @@ export class Net {
     if (p.mesh.parent !== this.game.scene) this.game.scene.add(p.mesh);
     const wantVeh = p.veh && p.veh !== 'train' ? p.veh : '';
     if ((p.vehMesh ? p.vehMesh.userData.type : '') !== wantVeh) {
-      if (p.vehMesh) this.game.scene.remove(p.vehMesh);
+      if (p.vehMesh) {
+        this.game.scene.remove(p.vehMesh);
+        p.vehMesh.traverse((o) => o.geometry && !o.geometry.userData.shared && o.geometry.dispose());
+      }
       p.vehMesh = null;
       if (wantVeh) {
         p.vehMesh = makeVehicle(wantVeh, p.color, { flat: true });

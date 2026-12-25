@@ -311,10 +311,14 @@ class Game {
   }
 
   makeShadow(size) {
-    const m = new THREE.Mesh(
-      new THREE.PlaneGeometry(size, size),
-      new THREE.MeshBasicMaterial({ map: this.blobTex, transparent: true, depthWrite: false }),
-    );
+    // one geometry and material for every blob shadow, scaled per object
+    if (!this.shadowGeo) {
+      this.shadowGeo = new THREE.PlaneGeometry(1, 1);
+      this.shadowGeo.userData.shared = true;
+      this.shadowMat = new THREE.MeshBasicMaterial({ map: this.blobTex, transparent: true, depthWrite: false });
+    }
+    const m = new THREE.Mesh(this.shadowGeo, this.shadowMat);
+    m.scale.set(size, size, 1);
     m.rotation.x = -Math.PI / 2;
     m.renderOrder = 2;
     this.scene.add(m);

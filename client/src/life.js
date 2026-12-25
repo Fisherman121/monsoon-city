@@ -257,10 +257,17 @@ export class CityLife {
           if (f) fielders.push(f);
         }
         if (bat && bowl) {
-          const ball = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 4), new THREE.MeshLambertMaterial({ color: '#c0392b' }));
+          if (!this.cricketParts) {
+            const ballG = new THREE.SphereGeometry(0.12, 6, 4);
+            const stG = new THREE.BoxGeometry(0.35, 0.7, 0.06);
+            ballG.userData.shared = stG.userData.shared = true;
+            this.cricketParts = { ballG, stG, ballM: new THREE.MeshLambertMaterial({ color: '#c0392b' }), stM: new THREE.MeshLambertMaterial({ color: '#e8d9b0' }) };
+          }
+          const CP = this.cricketParts;
+          const ball = new THREE.Mesh(CP.ballG, CP.ballM);
           this.game.scene.add(ball);
           // stumps
-          const st = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.7, 0.06), new THREE.MeshLambertMaterial({ color: '#e8d9b0' }));
+          const st = new THREE.Mesh(CP.stG, CP.stM);
           st.position.set(s.x + fx * (L / 2 + 0.7), groundHeight(s.x, s.z) + 0.35, s.z + fz * (L / 2 + 0.7));
           st.rotation.y = yaw;
           this.game.scene.add(st);

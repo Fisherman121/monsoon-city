@@ -193,7 +193,7 @@ export class Activities {
     const b = this.beacons.get(id);
     if (b) {
       this.game.scene.remove(b);
-      b.geometry.dispose();
+      b.traverse((o) => o.geometry && o.geometry.dispose());
       this.beacons.delete(id);
     }
   }

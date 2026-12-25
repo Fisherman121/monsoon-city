@@ -8,6 +8,7 @@ import { Builder } from './geom.js';
 import { makePerson } from './models.js';
 import { SPAWN, groundHeight } from '../../shared/world.js';
 import { support } from './physics.js';
+import { cartMesh } from './traffic.js';
 
 export const BUSINESSES = [
   { id: 'chai', name: 'Chai tapri', price: 8000, rate: 600, desc: 'A corner tea stall. Steady trade from dawn till late.' },
@@ -78,6 +79,16 @@ export class Business {
     const vendor = makePerson({ shirt: '#ecf0f1', pants: '#5d4037', still: true });
     vendor.position.set(0, 0, -0.95);
     grp.add(vendor);
+    // a vada pav cart parked beside it once you own one
+    if (g.save.biz.vada) {
+      const cart = cartMesh(1);
+      cart.position.set(-3.2, 0, 0.2);
+      cart.rotation.y = Math.PI / 2;
+      grp.add(cart);
+      const cook = makePerson({ shirt: '#f1c40f', pants: '#2d3436', still: true });
+      cook.position.set(-3.2, 0, -0.9);
+      grp.add(cook);
+    }
     grp.position.set(x, y, z);
     grp.rotation.y = yaw;
     g.scene.add(grp);
@@ -145,6 +156,7 @@ export class Business {
     g.sound.play('cash');
     g.ui.toast(`You bought the ${b.name}. It makes ₹${b.rate.toLocaleString('en-IN')} an hour, even while you're away.`, 'good', 5000);
     g.activities.xp(100, 'New business');
+    if (b.id === 'vada') this.placeStall();
     if (b.id === 'chai') {
       this.placeStall();
       g.ui.toast(d0(g), 'good', 5000);

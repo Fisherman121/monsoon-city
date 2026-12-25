@@ -12,7 +12,7 @@ import { Builder } from './geom.js';
 const CART_GOODS = [['#f7a21b', '#2f9e44', '#e03131'], ['#ffd43b', '#f08c00', '#fab005'], ['#ffffff', '#ffe8cc', '#d9480f']];
 const cartMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 const cartGeos = [];
-function cartMesh(i) {
+export function cartMesh(i) {
   if (!cartGeos[i]) {
     const b = new Builder(false);
     b.box(0, 0.78, 0, 0.95, 0.08, 1.4, '#8b5a2b');

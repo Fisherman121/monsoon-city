@@ -30,6 +30,7 @@ import { capturePhoto } from './photo.js';
 import { Fireworks } from './fireworks.js';
 import { Crossings } from './crossings.js';
 import { SkyLife } from './skylife.js';
+import { enterFullscreen, exitFullscreen, fsSupported, isFullscreen, keepFullscreen, standalone } from './fullscreen.js';
 import { Pigeons } from './pigeons.js';
 import { Badges } from './badges.js';
 import { Police } from './police.js';
@@ -149,7 +150,13 @@ class Game {
     // start connecting early so the first round is quick
     this.net = new Net(this);
     this.net.connect();
-    $('play').addEventListener('click', () => this.start());
+    // phones go full screen from the Play tap (browsers only allow it from a tap)
+    const wantFs = () => this.input.touch && this.save.fullscreen !== false;
+    $('play').addEventListener('click', () => {
+      if (wantFs()) enterFullscreen();
+      this.start();
+    });
+    keepFullscreen(() => wantFs() && this.started);
     name.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') this.start();
     });
@@ -1069,7 +1076,21 @@ class Game {
     const qsel = el('select');
     for (const q of ['auto', 'low', 'medium', 'high']) qsel.append(el('option', { value: q, selected: s.quality === q }, q[0].toUpperCase() + q.slice(1)));
     qsel.addEventListener('change', () => { s.quality = qsel.value; saveGame(s, true); this.ui.toast('Graphics change applies after you reload the page.'); });
+    const fsRow = [];
+    if (fsSupported() && !standalone()) {
+      // on a phone it's a saved choice; on a computer it just toggles now
+      const fs = el('input', { type: 'checkbox', checked: this.input.touch ? s.fullscreen !== false : isFullscreen() });
+      fs.addEventListener('change', () => {
+        if (this.input.touch) { s.fullscreen = fs.checked; saveGame(s); }
+        if (fs.checked) enterFullscreen();
+        else exitFullscreen();
+      });
+      fsRow.push(mk('Full screen', fs));
+    } else if (this.input.touch && !standalone()) {
+      fsRow.push(el('div', { class: 'card' }, el('p', { class: 'small' }, 'For full screen on this phone, use your browser’s Share or menu button and pick Add to Home Screen, then open Monsoon City from there.')));
+    }
     body.append(
+      ...fsRow,
       mk('Look speed', sens),
       mk('Volume', vol),
       mk('Music', mus),

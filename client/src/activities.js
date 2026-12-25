@@ -675,11 +675,12 @@ export class Activities {
     s.tut = s.tut || 0;
     const steps = [
       { text: g.input.touch ? 'Move with the left thumbstick. Tap Run to run, tap it again to walk.' : 'Move with W A S D. Hold Shift to run.', done: () => (this.walked || 0) > 30 || !!g.driving },
-      { text: g.input.touch ? 'Walk up to a scooter or car and tap Get in.' : 'Walk up to a scooter or car and press E to get in.', done: () => !!g.driving },
+      { text: g.input.touch ? 'Walk to the nearest ride, marked with a yellow ring, and tap Get in.' : 'Walk to the nearest ride, marked with a yellow ring, and press E to get in.', done: () => !!g.driving },
       { text: g.input.touch ? 'Tap Phone, then start a Delivery from Jobs.' : 'Press P for your phone, then start a Delivery from Jobs.', done: () => !!this.job || s.stats.deliveries > 0 },
       { text: 'Finish the delivery before the timer runs out.', done: () => s.stats.deliveries > 0 },
       { text: g.input.touch ? 'Tap the small map to open the big one, then find a golden shell. Try rooftops and the beach.' : 'Press M for the map, then find a golden shell. Try rooftops and the beach.', done: () => s.finds.length > 0 },
     ];
+    this.tutGuide(s.tut === 1 && !g.driving);
     if (s.tut >= steps.length) return null;
     const st = steps[s.tut];
     if (st.done()) {
@@ -691,6 +692,37 @@ export class Activities {
       return this.tutorial();
     }
     return { title: `Getting started ${s.tut + 1}/${steps.length}`, text: st.text };
+  }
+
+  // marks the nearest parked ride while the guide says to get in one
+  tutGuide(on) {
+    const g = this.game;
+    if (!on) {
+      if (this.tutVeh !== undefined) {
+        this.tutVeh = undefined;
+        this.clearBeacon('tut');
+        g.ui.markers = g.ui.markers.filter((m) => m.kind !== 'tut');
+      }
+      return;
+    }
+    const now = performance.now();
+    if (!this.tutAt || now > this.tutAt) {
+      this.tutAt = now + 1500;
+      const p = g.focus;
+      let best = null, bd = 1e9;
+      for (const v of g.vehicles) {
+        if ((v.kind !== 'parked' && v.kind !== 'owned') || v.type === 'boat') continue;
+        const d = Math.hypot(v.veh.pos.x - p.x, v.veh.pos.z - p.z);
+        if (d < bd) { bd = d; best = v; }
+      }
+      this.tutVeh = best;
+    }
+    g.ui.markers = g.ui.markers.filter((m) => m.kind !== 'tut');
+    if (this.tutVeh) {
+      const vp = this.tutVeh.veh.pos;
+      this.beacon('tut', vp.x, vp.z, '#ffc928', vp.y - 0.6, 7);
+      g.ui.markers.push({ x: vp.x, z: vp.z, color: '#ffc928', kind: 'tut' });
+    } else this.clearBeacon('tut');
   }
 
   // ------------------------------------------------------------ jobs

@@ -77,8 +77,8 @@ export class Pigeons {
     // running or riding scares them from 6 m; walking right up to them does too
     const reach = (g.driving ? v > 2 : v > 5.5) ? 6 : v > 0.8 ? 2.2 : 0;
     let n = 0;
-    // they roost at night and keep off flooded ground
-    const away = g.env.night > 0.5;
+    // they roost at night, shelter from heavy rain and keep off flooded ground
+    const away = g.env.night > 0.5 || (g.env.state.rain || 0) > 0.6;
     const water = g.env.state.water;
     for (const fl of this.flocks.values()) {
       const near = Math.hypot(fl.x - f.x, fl.z - f.z);

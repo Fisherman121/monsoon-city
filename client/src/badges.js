@@ -28,6 +28,7 @@ export const BADGES = [
   { id: 'biz1', name: 'Seth ji', desc: 'Own a business', test: (s) => !!(s.biz && Object.keys(s.biz).length) },
   { id: 'foodie', name: 'Foodie', desc: 'Try 10 different street foods and shop specials', test: (s) => (s.tastes || []).length >= 10 },
   { id: 'getaway', name: 'Getaway', desc: 'Shake off a police jeep', test: (s) => (s.stats.escapes || 0) >= 1 },
+  { id: 'kite5', name: 'Patang master', desc: 'Cut 5 kites from a rooftop', test: (s) => (s.stats.kitesCut || 0) >= 5 },
   { id: 'rounds10', name: 'Regular', desc: 'Play 10 live rounds', test: (s) => (s.stats.rounds || 0) >= 10 },
   { id: 'km50', name: 'Long haul', desc: 'Drive 50 km in total', test: (s) => s.stats.distance >= 50000 },
 ];

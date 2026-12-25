@@ -1425,6 +1425,8 @@ export class Activities {
       const tut = this.tutorial();
       g.ui.objective((g.chase && g.chase.objective()) || (g.kitefly && g.kitefly.objective()) || (g.life && g.life.battingObjective()) || tut || (g.stories && g.stories.objective()));
     }
+    // a police chase outranks everything else on the objective panel
+    if (g.chase && g.chase.active) g.ui.objective(g.chase.objective());
     // drift and air for challenges
     if (g.driving) {
       const v = g.driving.veh;

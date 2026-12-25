@@ -172,6 +172,8 @@ export class UI {
       for (const p of this.game.net.players.values()) drawDot(p.x, p.z, p.color, 4, true);
     }
     for (const t of this.game.trainDots || []) drawDot(t.x, t.z, '#8a4b3a', 3);
+    const ch = this.game.chase;
+    if (ch && ch.active) drawDot(ch.veh.pos.x, ch.veh.pos.z, Math.floor(performance.now() / 250) % 2 ? '#ff2a2a' : '#2a6bff', 6, true);
     g.restore();
     // player arrow (always points up = camera direction)
     g.save();

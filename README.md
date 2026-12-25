@@ -9,7 +9,7 @@ Monsoon City is a made-up island city on a rainy coast. Ride bicycles, scooters,
 - **Get around:** bicycle, scooter, auto rickshaw, hatchback, motorbike, hill jeep, sports car and boat, plus the loop-line local train and city buses. Upgrade the engine, tyres and turbo of the ones you own.
 - **Work:** deliveries, auto and taxi fares (passengers ride along and tip for a smooth drive), street races and rooftop runs.
 - **Live rounds** for everyone online every few minutes: Chor Police, Parcel Grab, Splash Race, Treasure Drop, Mango Rush and Flood Rush.
-- **City life:** six neighbours with story errands, gully cricket you can bat at, football on Lal Maidan, fishing, kite fights from the rooftops, street food at every eatery, shrines with bells, hawkers, traffic police, level crossings, stray dogs and cows.
+- **City life:** six neighbours with story errands, gully cricket you can bat at, football on Lal Maidan, fishing, kite fights from the rooftops, street food at every eatery, shrines with bells, pigeons that scatter round the market banyans, hawkers, traffic police, level crossings, stray dogs and cows.
 - **Owning things:** rent a room, buy businesses that earn while you're away (your chai tapri appears in the street), hats and shirts other players can see.
 - **Trouble:** near-miss bonuses in traffic, and police chases if a constable sees you knock someone down.
 - **Weather on a shared clock:** drizzle, monsoon storms that flood the low streets, puddles, rainbows, morning mist, fireworks on dry evenings.

@@ -84,7 +84,7 @@ export class Chase {
     this.active = false;
     this.cool = 40;
     g.scene.remove(this.mesh, this.shadow);
-    this.mesh.traverse((o) => o.geometry && o.geometry.dispose());
+    this.mesh.traverse((o) => o.geometry && !o.geometry.userData.shared && o.geometry.dispose());
     g.sound.siren(false);
     if (result === 'escaped') {
       g.ui.center('GOT AWAY', 1500);

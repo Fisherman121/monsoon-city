@@ -785,6 +785,8 @@ export class Activities {
         }
         if (!j.dest) return this.endJob();
         j.stage = 'ride';
+        j.bumps = 0;
+        j.lastHit = v.hitAt || 0;
         j.dist = Math.hypot(j.dest.x - v.pos.x, j.dest.z - v.pos.z);
         j.time = 30 + j.dist / 9;
         const lines = ['"Station, and quickly please, I am late."', '"Take the short cut, bhaiya."', '"Not the flyover, too much traffic."', '"Drive carefully, I have eggs."', '"Can you put on the meter?"'];
@@ -797,11 +799,26 @@ export class Activities {
       if (j.rider) animatePerson(j.rider, 'sit', 0, dt);
       // the meter runs with the distance covered
       j.meter = (j.meter || 0) + Math.abs(v.speed) * dt * 0.22;
+      // passengers notice every knock
+      if (v.hitAt && v.hitAt !== j.lastHit) {
+        j.lastHit = v.hitAt;
+        j.bumps++;
+        if (j.bumps === 1) g.ui.toast(`Passenger: ${['"Arre, careful!"', '"Bhaiya, slowly!"', '"My eggs!"', '"Are you trying to kill me?"'][Math.floor(Math.random() * 4)]}`, 'warn', 2200);
+      }
       const d = Math.hypot(v.pos.x - j.dest.x, v.pos.z - j.dest.z);
       if (d < 12 && Math.abs(v.speed) < 3) {
         this.dropRider(j);
         const pay = Math.round(60 + j.dist * 0.22 + Math.max(0, j.time) * 2);
         g.addMoney(pay, 'fare');
+        // a smooth ride earns a tip, a rough one doesn't
+        if (!j.bumps && j.time > 0) {
+          const tip = Math.round(pay * 0.25 / 5) * 5;
+          if (tip > 0) {
+            g.save.money += tip;
+            g.ui.money(g.save.money);
+            g.ui.toast(`Passenger: "${['Smooth ride! Keep the change.', 'Not a single bump. Here, for chai.', 'You drive like my grandfather. In a good way.'][Math.floor(Math.random() * 3)]}" +₹${tip} tip`, 'money', 3500);
+          }
+        }
         this.xp(40 + Math.round(j.dist / 50), 'Fare');
         g.save.stats.fares++;
         this.bump('fare');

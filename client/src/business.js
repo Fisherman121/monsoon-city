@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { el } from './ui.js';
 import { saveGame } from './save.js';
 import { Builder } from './geom.js';
-import { makePerson } from './models.js';
+import { makePerson, animatePerson } from './models.js';
 import { SPAWN, groundHeight } from '../../shared/world.js';
 import { support } from './physics.js';
 import { cartMesh } from './traffic.js';
@@ -76,6 +76,12 @@ export class Business {
     const board = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 0.58), new THREE.MeshBasicMaterial({ map: tex }));
     board.position.set(0, 2.65, 0.6);
     grp.add(board);
+    // a regular on the bench with a glass of chai
+    const regular = makePerson({ shirt: '#5d8aa8', pants: '#3e2723' });
+    regular.position.set(1.6, 0.05, 0.6);
+    regular.rotation.y = Math.PI;
+    animatePerson(regular, 'sit', 0, 1);
+    grp.add(regular);
     const vendor = makePerson({ shirt: '#ecf0f1', pants: '#5d4037', still: true });
     vendor.position.set(0, 0, -0.95);
     grp.add(vendor);

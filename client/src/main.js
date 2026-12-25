@@ -37,6 +37,7 @@ import { SeaLife } from './sealife.js';
 import { Puddles } from './puddles.js';
 import { Business } from './business.js';
 import { LampLight } from './lamplight.js';
+import { Chase } from './chase.js';
 import { setButton } from './icons.js';
 import { startTitleScene } from './titlescene.js';
 
@@ -264,6 +265,7 @@ class Game {
     this.puddles = new Puddles(this);
     this.business = new Business(this);
     this.lamplight = new LampLight(this);
+    this.chase = new Chase(this);
     this.activities.rebuildPerson();
     this.ui.money(s.money);
     this.setupPhone();
@@ -773,6 +775,7 @@ class Game {
     this.sealife.update(dt, weather);
     this.puddles.update(dt, weather);
     this.lamplight.update(dt, weather);
+    this.chase.update(dt);
 
     // camera
     const f = this.focus;
@@ -832,6 +835,7 @@ class Game {
     for (const o of this.net.obstacles()) list.push(o);
     for (const o of this.trains.obstacles()) list.push(o);
     if (this.police) this.police.obstacles(list);
+    if (this.chase && ent !== this.chase.ent) this.chase.obstacles(list);
     return list;
   }
 

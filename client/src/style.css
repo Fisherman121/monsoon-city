@@ -126,6 +126,7 @@ button.play:active { transform: translateY(2px); box-shadow: 0 0 0 #b8860b, 0 0 
 #obj-timer { font-family: var(--display); font-size: 20px; margin-top: 4px; }
 #obj-timer:empty { display: none; }
 #obj-timer.low { color: var(--red); }
+#obj-timer.note { font-family: inherit; font-size: 13px; font-weight: 700; color: var(--yellow, #f4d35e); }
 #prompt { position: absolute; left: 50%; bottom: 26%; transform: translateX(-50%); background: var(--coal); border: 2px solid var(--edge); box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.6); padding: 7px 14px; border-radius: 4px; font-size: 15px; font-weight: 700; white-space: nowrap; }
 #dialog { position: fixed; left: 50%; bottom: 30%; transform: translateX(-50%); width: min(560px, 86vw); background: var(--coal); border: 2px solid var(--edge); border-top: 6px solid var(--yellow); box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.6); border-radius: 4px; padding: 10px 14px 9px; pointer-events: auto; cursor: pointer; z-index: 13; }
 #dlg-name { font-family: var(--display); font-size: 14px; color: var(--yellow); letter-spacing: 0.5px; }

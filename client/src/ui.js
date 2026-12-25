@@ -85,6 +85,7 @@ export class UI {
       t.textContent = `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
       t.classList.toggle('low', s < 10);
     } else t.textContent = o.extra || '';
+    t.classList.toggle('note', o.time === undefined || o.time === null);
   }
 
   money(v) {

@@ -1425,6 +1425,13 @@ export class Activities {
       const tut = this.tutorial();
       g.ui.objective((g.chase && g.chase.objective()) || (g.kitefly && g.kitefly.objective()) || (g.life && g.life.battingObjective()) || tut || (g.stories && g.stories.objective()));
     }
+    // a brand-new player's first two steps (move, get in) stay on screen even while a live round runs
+    const rr = this.round;
+    if (!this.job && (g.save.tut || 0) < 2 && rr && (rr.phase === 'announce' || rr.phase === 'live') && !(rr.scores && rr.scores[g.net.id])) {
+      const tut = this.tutorial();
+      const def = ROUND_TYPES[rr.type];
+      if (tut && def) g.ui.objective({ ...tut, extra: rr.phase === 'live' ? `Live now: ${def.name}` : `Soon: ${def.name}` });
+    }
     // a police chase outranks everything else on the objective panel
     if (g.chase && g.chase.active) g.ui.objective(g.chase.objective());
     // drift and air for challenges

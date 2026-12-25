@@ -155,6 +155,11 @@ export class Activities {
   }
   bump(id, n = 1) {
     if (this.game.stories) this.game.stories.onBump(id, n);
+    const tr = (this.game.save.tried = this.game.save.tried || {});
+    if (!tr[id]) {
+      tr[id] = 1;
+      saveGame(this.game.save);
+    }
     this.ensureDaily();
     const d = this.game.save.daily;
     if (!d.ids.includes(id) || d.done.includes(id)) return;
@@ -1547,6 +1552,22 @@ export class Activities {
         el('div', { class: 'row' }, el('h3', {}, `Visit streak: ${s.visit.streak} day${s.visit.streak > 1 ? 's' : ''}`), el('span', { class: 'small' }, `best ${s.visit.best}`)),
         el('p', { class: 'small' }, st < 7 ? `Tomorrow pays ₹${150 * (st + 1)}. The daily reward grows each day you come back, up to ₹1,050 on day 7.` : 'You’re on the full ₹1,050 a day. Keep it going.')));
     }
+    // a checklist of things to try, so nothing in the city stays hidden
+    const tr = s.tried || {};
+    const TRY = [
+      ['Do a delivery', tr.deliver], ['Drive a fare', tr.fare], ['Ride the local train', tr.train], ['Ride the Big Wheel', tr.wheel],
+      ['Fly a kite from a rooftop', tr.kite || (s.stats.kitesCut || 0) > 0], ['Bat at gully cricket', tr.cricket], ['Score a goal on Lal Maidan', tr.goal],
+      ['Catch a fish', tr.fish], ['Ring a shrine bell', tr.bell], ['Try a street food', (s.tastes || []).length > 0], ['Pull off a near miss', tr.nearmiss],
+      ['Shake off the police', (s.stats.escapes || 0) > 0], ['Find Dhundh Falls', !!s.fallsSeen], ['Rent a room', !!s.home],
+      ['Buy a business', !!(s.biz && Object.keys(s.biz).length)], ['Wear a hat', (s.hat || 0) > 0], ['Snap a postcard', tr.photo], ['Play a live round', tr.round],
+    ];
+    const done = TRY.filter((t) => t[1]).length;
+    const tc = el('div', { class: 'card' }, el('div', { class: 'row' }, el('h3', {}, 'Things to try'), el('span', { class: 'small' }, `${done}/${TRY.length}`)));
+    const left = TRY.filter((t) => !t[1]).slice(0, 6);
+    if (!left.length) tc.append(el('p', {}, 'You have tried everything the city has. Respect.'));
+    for (const [label] of left) tc.append(el('div', { class: 'row', style: 'margin:4px 0' }, el('span', {}, '○ ' + label)));
+    if (left.length && TRY.length - done > left.length) tc.append(el('p', { class: 'small' }, `and ${TRY.length - done - left.length} more`));
+    body.append(tc);
     const dc = el('div', { class: 'card' }, el('h3', {}, 'Today’s challenges'));
     for (const id of s.daily.ids) {
       const def = DAILY_POOL.find((x) => x.id === id);

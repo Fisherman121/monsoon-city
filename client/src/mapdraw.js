@@ -30,6 +30,43 @@ export class MapImage {
     return (z + HALF) * this.k;
   }
 
+  drawRoads() {
+    const g = this.g;
+    const k = this.k;
+    // roads
+    for (let kk = 0; kk <= NCH; kk++) {
+      for (let c = 0; c < NCH; c++) {
+        for (const axis of ['v', 'h']) {
+          if (!lineHasRoad(axis, kk, c)) continue;
+          const w = lineWidth(axis, kk, c);
+          const rail = isRailLine(axis, kk) && w === 28;
+          const at = lineCoord(kk);
+          const a = chunkMin(c) - w / 2, len = CHUNK + w;
+          g.fillStyle = w >= 18 ? '#f7f3ea' : '#ffffff';
+          const ww = Math.max(1.5, w * k * 1.4);
+          if (axis === 'v') g.fillRect(this.X(at) - ww / 2, this.Z(a), ww, len * k);
+          else g.fillRect(this.X(a), this.Z(at) - ww / 2, len * k, ww);
+          if (rail) {
+            g.fillStyle = '#8a4b3a';
+            const rw = Math.max(1, 3 * k * 1.4);
+            if (axis === 'v') g.fillRect(this.X(at) - rw / 2, this.Z(a), rw, len * k);
+            else g.fillRect(this.X(a), this.Z(at) - rw / 2, len * k, rw);
+          }
+        }
+      }
+    }
+    // coastal road
+    g.strokeStyle = '#fff6dc';
+    g.lineWidth = Math.max(1.5, 14 * k * 1.4);
+    g.beginPath();
+    for (let z = -HALF + 260; z <= HALF - 260; z += 12) {
+      const x = coastX(z) + COAST_ROAD_OFFSET;
+      if (z === -HALF + 260) g.moveTo(this.X(x), this.Z(z));
+      else g.lineTo(this.X(x), this.Z(z));
+    }
+    g.stroke();
+  }
+
   // do a slice of the drawing work; returns true when finished
   pump(budgetMs = 4) {
     if (this.done) return true;
@@ -64,9 +101,12 @@ export class MapImage {
           if (w <= 0) continue;
           g.fillRect(this.X(x), this.Z(creekZ(x) - w / 2), 6 * k + 0.5, w * k);
         }
-      } else if (s < NCH * 2 + 1) {
+      } else if (s === NCH + 1 || s === NCH * 2 + 2) {
+        // roads early so the minimap is useful at once, and again over the buildings
+        this.drawRoads();
+      } else if (s < NCH * 2 + 2) {
         // buildings for one column of chunks
-        const cx = s - NCH - 1;
+        const cx = s - NCH - 2;
         for (let cz = 0; cz < NCH; cz++) {
           const c = genChunk(cx, cz);
           for (const b of c.buildings) {
@@ -74,39 +114,6 @@ export class MapImage {
             g.fillRect(this.X(b.x - b.w / 2), this.Z(b.z - b.d / 2), Math.max(1, b.w * k), Math.max(1, b.d * k));
           }
         }
-      } else if (s === NCH * 2 + 1) {
-        // roads
-        for (let kk = 0; kk <= NCH; kk++) {
-          for (let c = 0; c < NCH; c++) {
-            for (const axis of ['v', 'h']) {
-              if (!lineHasRoad(axis, kk, c)) continue;
-              const w = lineWidth(axis, kk, c);
-              const rail = isRailLine(axis, kk) && w === 28;
-              const at = lineCoord(kk);
-              const a = chunkMin(c) - w / 2, len = CHUNK + w;
-              g.fillStyle = w >= 18 ? '#f7f3ea' : '#ffffff';
-              const ww = Math.max(1.5, w * k * 1.4);
-              if (axis === 'v') g.fillRect(this.X(at) - ww / 2, this.Z(a), ww, len * k);
-              else g.fillRect(this.X(a), this.Z(at) - ww / 2, len * k, ww);
-              if (rail) {
-                g.fillStyle = '#8a4b3a';
-                const rw = Math.max(1, 3 * k * 1.4);
-                if (axis === 'v') g.fillRect(this.X(at) - rw / 2, this.Z(a), rw, len * k);
-                else g.fillRect(this.X(a), this.Z(at) - rw / 2, len * k, rw);
-              }
-            }
-          }
-        }
-        // coastal road
-        g.strokeStyle = '#fff6dc';
-        g.lineWidth = Math.max(1.5, 14 * k * 1.4);
-        g.beginPath();
-        for (let z = -HALF + 260; z <= HALF - 260; z += 12) {
-          const x = coastX(z) + COAST_ROAD_OFFSET;
-          if (z === -HALF + 260) g.moveTo(this.X(x), this.Z(z));
-          else g.lineTo(this.X(x), this.Z(z));
-        }
-        g.stroke();
       } else {
         // stations and landmarks
         for (const st of STATIONS) {

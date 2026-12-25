@@ -36,6 +36,7 @@ const DAILY_POOL = [
   { id: 'talk', text: 'Chat with 3 people around town', goal: 3 },
   { id: 'dog', text: 'Make friends with a street dog', goal: 1 },
   { id: 'nearmiss', text: 'Pull off 8 near misses in traffic', goal: 8 },
+  { id: 'kite', text: 'Cut 3 kites from a rooftop', goal: 3 },
 ];
 
 export const UNLOCKS = [
@@ -270,6 +271,8 @@ export class Activities {
         return { label: 'Cast a fishing line', use: () => this.startFishing() };
       }
     }
+    // flying a kite from a rooftop on a dry day
+    if (!best && g.kitefly && g.kitefly.canFly()) return { label: 'Fly a kite (₹20)', use: () => g.kitefly.start() };
     // landmarks
     const wh = LANDMARKS.wheel;
     if (Math.hypot(p.x - wh.x, p.z - wh.z) < 9) return { label: 'Ride the Big Wheel (₹50)', use: () => this.rideWheel() };
@@ -1382,7 +1385,7 @@ export class Activities {
     else if (g.driving) g.save.stats.distance += Math.abs(g.driving.veh.speed) * dt;
     if (!this.job && (!this.round || this.round.phase === 'idle' || this.round.phase === 'results')) {
       const tut = this.tutorial();
-      g.ui.objective((g.chase && g.chase.objective()) || (g.life && g.life.battingObjective()) || tut || (g.stories && g.stories.objective()));
+      g.ui.objective((g.chase && g.chase.objective()) || (g.kitefly && g.kitefly.objective()) || (g.life && g.life.battingObjective()) || tut || (g.stories && g.stories.objective()));
     }
     // drift and air for challenges
     if (g.driving) {

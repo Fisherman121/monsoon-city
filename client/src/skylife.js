@@ -43,6 +43,11 @@ export class SkyLife {
     this.spots = [];
   }
 
+  // someone cut this one: it's gone for a while
+  cut(spot) {
+    this.cutUntil.set(spot.seed, performance.now() + 120000);
+  }
+
   // rooftops with a kite flyer, from the chunks around the player
   findSpots(f) {
     const out = [];
@@ -76,21 +81,27 @@ export class SkyLife {
     }
     const flying = day && weather.rain < 0.15;
     let n = 0;
+    this.kitePos = this.kitePos || [];
+    this.kitePos.length = 0;
+    this.cutUntil = this.cutUntil || new Map();
+    const nowT = performance.now();
     if (flying) {
       // wind from the sea, with gusts
       const wx = 1, wz = 0.25;
       for (const s of this.spots) {
+        if ((this.cutUntil.get(s.seed) || 0) > nowT) continue;
         const ph = s.seed * 1.7;
         const sway = Math.sin(t * 0.7 + ph) * 4 + Math.sin(t * 1.9 + ph * 2) * 1.5;
         const kx = s.x + wx * (14 + Math.sin(t * 0.3 + ph) * 3) - wz * sway;
         const kz = s.z + wz * 14 + wx * sway;
         const ky = s.y + s.h + Math.sin(t * 1.1 + ph) * 2.5;
         this.p.set(kx, ky, kz);
-        this.e.set(Math.sin(t * 2.3 + ph) * 0.25, Math.atan2(wx, wz) + Math.PI / 2, Math.sin(t * 1.7 + ph) * 0.5);
+        this.e.set(Math.sin(t * 2.3 + ph) * 0.25, Math.atan2(wx, wz), Math.sin(t * 1.7 + ph) * 0.5);
         this.q.setFromEuler(this.e);
         this.s.setScalar(2.6);
         this.m.compose(this.p, this.q, this.s);
         this.kites.setMatrixAt(n, this.m);
+        this.kitePos.push({ x: kx, y: ky, z: kz, spot: s });
         const o = n * 6;
         this.strPos[o] = s.x;
         this.strPos[o + 1] = s.y + 1.2;

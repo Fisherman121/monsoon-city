@@ -38,6 +38,7 @@ import { Puddles } from './puddles.js';
 import { Business } from './business.js';
 import { LampLight } from './lamplight.js';
 import { Chase } from './chase.js';
+import { KiteFly } from './kitefly.js';
 import { setButton } from './icons.js';
 import { startTitleScene } from './titlescene.js';
 
@@ -266,6 +267,7 @@ class Game {
     this.business = new Business(this);
     this.lamplight = new LampLight(this);
     this.chase = new Chase(this);
+    this.kitefly = new KiteFly(this);
     this.activities.rebuildPerson();
     this.ui.money(s.money);
     this.setupPhone();
@@ -637,7 +639,12 @@ class Game {
         else bat.leaveT = 0;
         if (bat.leaveT > 0.35) this.life.endBatting();
       }
-      if (this.life.batting) {
+      if (this.kitefly.update(dt, inp, act)) {
+        w.vel.x = w.vel.z = 0;
+        const ky = w.yaw;
+        w.update(dt, { move: { x: 0, y: 0 }, act: {}, sprint: false }, this.cam.yaw, water, this.walkObstacles());
+        w.yaw = ky;
+      } else if (this.life.batting) {
         const cr = this.life.crease();
         w.pos.x = cr.x;
         w.pos.z = cr.z;

@@ -238,7 +238,7 @@ class Game {
     // player
     const s = this.save;
     const seed = Math.floor(hash01(s.playerId.length, s.playerId.charCodeAt(0) || 1) * 1000);
-    this.person = makePerson({ shirt: s.shirt, skin: SKIN_TONES[seed % SKIN_TONES.length], hair: HAIR[seed % HAIR.length], umbrella: '#1b1b1b' });
+    this.person = makePerson({ shirt: s.shirt, skin: SKIN_TONES[seed % SKIN_TONES.length], hair: HAIR[seed % HAIR.length], umbrella: '#1b1b1b', hat: s.hat || 0 });
     this.scene.add(this.person);
     this.shadow = this.makeShadow(1.2);
     const start = this.findSpawn();

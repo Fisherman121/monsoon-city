@@ -92,7 +92,7 @@ function broadcast(w, m, except) {
 }
 
 function publicInfo(p) {
-  return { id: p.id, name: p.name, color: p.color, lvl: p.lvl, x: p.x, y: p.y, z: p.z };
+  return { id: p.id, name: p.name, color: p.color, hat: p.hat || 0, lvl: p.lvl, x: p.x, y: p.y, z: p.z };
 }
 
 // ------------------------------------------------------------------ leaderboard
@@ -178,6 +178,7 @@ function handle(p, m) {
       }
       p.name = cleanName(m.name);
       p.color = /^#[0-9a-f]{6}$/i.test(m.color) ? m.color : '#2e86de';
+      p.hat = Number.isInteger(m.hat) && m.hat >= 0 && m.hat < 8 ? m.hat : 0;
       p.pid = String(m.pid || p.id).slice(0, 16);
       p.lvl = Math.max(1, Math.min(100, Number(m.lvl) || 1));
       const world = pickWorld();

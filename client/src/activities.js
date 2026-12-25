@@ -7,7 +7,7 @@ import {
 } from '../../shared/world.js';
 import { SHELLS, VIEWPOINTS, RACES, ROOF_RUNS, RELIEF_CAMP, ISLAND, TALLEST, STUNTS, RAMP } from '../../shared/places.js';
 import { levelFromXp, rankName, ROUND_TYPES } from '../../shared/protocol.js';
-import { VEHICLES, makePerson, animatePerson, SKIN_TONES, HAIR } from './models.js';
+import { VEHICLES, makePerson, animatePerson, SKIN_TONES, HAIR, HATS } from './models.js';
 import { saveGame } from './save.js';
 import { BADGES } from './badges.js';
 import { el } from './ui.js';
@@ -350,15 +350,45 @@ export class Activities {
     g.sound.play('pickup');
   }
 
+  // the clothes shop: a shirt colour and something for your head
   wardrobe(name) {
     const g = this.game;
     const colors = ['#2e86de', '#e74c3c', '#27ae60', '#f39c12', '#8e44ad', '#16a085', '#e84393', '#f1c40f', '#ecf0f1', '#2d3436', '#ff7eb6', '#00b894'];
-    const cur = colors.indexOf(g.save.shirt);
-    const next = colors[(cur + 1) % colors.length];
-    g.save.shirt = next;
-    saveGame(g.save);
-    this.rebuildPerson();
-    g.ui.toast(`${name}: new shirt! Use it again for another colour. Other players see it next time you join.`, 'good');
+    g.ui.togglePhone(true);
+    g.ui.showTab('garage');
+    const body = document.getElementById('phone-body');
+    const draw = () => {
+      body.innerHTML = '';
+      body.append(el('p', { class: 'small' }, `${name}. Shirts are free to try, hats ₹150 each and yours to keep. Other players see your look the next time you join.`));
+      const sw = el('div', { class: 'swatches' });
+      for (const c of colors) sw.append(el('button', { class: 'swatch' + (g.save.shirt === c ? ' on' : ''), style: `background:${c};width:28px;height:28px`, onclick: () => {
+        g.save.shirt = c;
+        saveGame(g.save);
+        this.rebuildPerson();
+        draw();
+      } }));
+      body.append(el('div', { class: 'card' }, el('h3', {}, 'Shirt'), sw));
+      const hats = el('div', { class: 'card' }, el('h3', {}, 'Headwear'));
+      const owned = (g.save.hats = g.save.hats || [0]);
+      HATS.forEach((h, i) => {
+        const have = owned.includes(i);
+        const on = (g.save.hat || 0) === i;
+        hats.append(el('div', { class: 'row', style: 'margin-top:6px' }, el('span', {}, h), el('button', { class: on ? 'btn' : 'btn alt', disabled: on || (!have && g.save.money < 150), onclick: () => {
+          if (!have) {
+            if (g.save.money < 150) return;
+            g.addMoney(-150);
+            owned.push(i);
+          }
+          g.save.hat = i;
+          saveGame(g.save, true);
+          this.rebuildPerson();
+          g.sound.play('pickup');
+          draw();
+        } }, on ? 'Wearing' : have ? 'Wear' : 'Buy ₹150')));
+      });
+      body.append(hats);
+    };
+    draw();
   }
 
   // rebuild the player's model (new shirt or umbrella colour)
@@ -367,7 +397,7 @@ export class Activities {
     const old = g.person;
     if (!old || !old.parent) return;
     const parent = old.parent;
-    const np = makePerson({ shirt: g.save.shirt, skin: old.userData.skin || SKIN_TONES[0], hair: old.userData.hair || HAIR[0], umbrella: this.umbrellaColor() });
+    const np = makePerson({ shirt: g.save.shirt, skin: old.userData.skin || SKIN_TONES[0], hair: old.userData.hair || HAIR[0], umbrella: this.umbrellaColor(), hat: g.save.hat || 0 });
     np.position.copy(old.position);
     np.rotation.copy(old.rotation);
     np.visible = old.visible;

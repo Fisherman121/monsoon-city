@@ -62,6 +62,7 @@ export class KiteFly {
     this.h = 14;
     this.cuts = 0;
     this.looked = false;
+    this.at = { x: g.walker.pos.x, z: g.walker.pos.z };
     this.t = 0;
     this.kite.visible = this.line.visible = true;
     for (const r of this.rivals) this.placeRival(r);
@@ -88,7 +89,9 @@ export class KiteFly {
   update(dt, inp, act) {
     if (!this.active) return false;
     const g = this.game;
-    if (!this.canFlyWeather()) {
+    // off the roof (a teleport, a fall, a ride) ends it
+    const wp = g.walker.pos;
+    if (!this.canFlyWeather() || g.riding || Math.hypot(wp.x - this.at.x, wp.z - this.at.z) > 4 || wp.y - groundHeight(wp.x, wp.z) < 4) {
       this.stop();
       return false;
     }

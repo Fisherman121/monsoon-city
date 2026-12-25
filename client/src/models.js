@@ -39,6 +39,27 @@ function personPart(key, fill) {
   return new THREE.Mesh(g, vcMat);
 }
 
+export const HATS = ['Bare head', 'Cricket cap', 'Gandhi topi', 'Pagdi', 'Straw hat', 'Woolly cap'];
+function hatPart(b, n, c) {
+  if (n === 1) {
+    b.box(0, 1.97, 0, 0.34, 0.12, 0.34, c || '#1f4fa8');
+    b.box(0, 1.97, 0.23, 0.3, 0.03, 0.18, c || '#1f4fa8');
+  } else if (n === 2) {
+    b.box(0, 1.97, 0, 0.22, 0.15, 0.36, '#f4f1ea');
+  } else if (n === 3) {
+    b.box(0, 1.95, 0, 0.38, 0.17, 0.38, c || '#f07b1d');
+    b.box(0, 2.08, -0.02, 0.33, 0.11, 0.33, c || '#e8742a');
+    b.box(0, 1.84, -0.21, 0.09, 0.26, 0.04, c || '#f07b1d');
+  } else if (n === 4) {
+    b.box(0, 1.99, 0, 0.66, 0.03, 0.66, '#d9b66a');
+    b.box(0, 2.0, 0, 0.32, 0.15, 0.32, '#d9b66a');
+    b.box(0, 2.02, 0, 0.335, 0.04, 0.335, '#7a3b1e');
+  } else if (n === 5) {
+    b.box(0, 1.96, 0, 0.35, 0.16, 0.35, c || '#b3202a');
+    b.box(0, 2.13, 0, 0.1, 0.07, 0.1, '#f4f1ea');
+  }
+}
+
 export function makePerson(opts = {}) {
   const skin = opts.skin || SKIN_TONES[0];
   const shirt = opts.shirt || '#2e86de';
@@ -64,6 +85,7 @@ export function makePerson(opts = {}) {
     b.box(0, 1.94, -0.01, 0.32, 0.12, 0.32, hairC);
     b.box(0, 1.8, 0.17, 0.06, 0.08, 0.06, skin);
   }));
+  if (opts.hat > 0 && opts.hat < HATS.length) body.add(personPart(`hat${opts.hat}`, (b) => hatPart(b, opts.hat)));
   const limb = (key, fill, x, y) => {
     const pivot = new THREE.Group();
     pivot.position.set(x, y, 0);

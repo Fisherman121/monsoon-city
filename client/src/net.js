@@ -115,7 +115,7 @@ export class Net {
   join() {
     if (!this.connected || this.joined || !this.game.walker) return;
     const s = this.game.save;
-    this.send({ t: 'hello', v: PROTOCOL, name: s.name, color: s.shirt, pid: s.playerId, xp: this.game.activities ? this.game.activities.totalXp() : 0 });
+    this.send({ t: 'hello', v: PROTOCOL, name: s.name, color: s.shirt, hat: s.hat || 0, pid: s.playerId, xp: this.game.activities ? this.game.activities.totalXp() : 0 });
     this.joined = true;
   }
 
@@ -191,7 +191,7 @@ export class Net {
   addPlayer(p) {
     if (p.id === this.id || this.players.has(p.id)) return;
     const seed = (p.id.charCodeAt(0) || 1) + (p.id.charCodeAt(1) || 2);
-    const mesh = makePerson({ shirt: p.color, skin: SKIN_TONES[seed % SKIN_TONES.length], hair: HAIR[seed % HAIR.length] });
+    const mesh = makePerson({ shirt: p.color, skin: SKIN_TONES[seed % SKIN_TONES.length], hair: HAIR[seed % HAIR.length], hat: p.hat || 0 });
     const tagTex = makeNameTag(`${p.name}  ${p.lvl ? 'Lv ' + p.lvl : ''}`, p.color);
     const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagTex, depthTest: false, transparent: true }));
     tag.scale.set(3.2, 0.8, 1);

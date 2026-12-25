@@ -209,8 +209,12 @@ export class Environment {
     // fog closes in with rain
     this.fog.color.copy(hor);
     const far = this.quality.far * 128;
-    this.fog.far = far * (1 - w.rain * 0.45) + 40;
-    this.fog.near = this.fog.far * (0.42 - w.rain * 0.3);
+    // a soft morning mist from dawn till about 8 AM on calm days
+    const mist = THREE.MathUtils.smoothstep(phase, 0.2, 0.25) * (1 - THREE.MathUtils.smoothstep(phase, 0.29, 0.34)) * (1 - w.rain) * 0.72;
+    this.mist = mist;
+    this.fog.far = far * (1 - w.rain * 0.45) * (1 - mist) + 40;
+    this.fog.near = this.fog.far * (0.42 - w.rain * 0.3) * (1 - mist * 0.8);
+    if (mist > 0.01) this.fog.color.lerp(this.tmpMist || (this.tmpMist = new THREE.Color('#e9e4d8')), mist * 0.8);
     this.sky.position.copy(camPos);
 
     // water

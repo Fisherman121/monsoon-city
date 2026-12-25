@@ -1,8 +1,13 @@
 // Small businesses you can buy with your earnings. Each one makes money by
 // the hour, even while you're away, up to a full day's takings (8 hours),
 // and you collect it from the phone.
+import * as THREE from 'three';
 import { el } from './ui.js';
 import { saveGame } from './save.js';
+import { Builder } from './geom.js';
+import { makePerson } from './models.js';
+import { SPAWN, groundHeight } from '../../shared/world.js';
+import { support } from './physics.js';
 
 export const BUSINESSES = [
   { id: 'chai', name: 'Chai tapri', price: 8000, rate: 600, desc: 'A corner tea stall. Steady trade from dawn till late.' },
@@ -13,11 +18,84 @@ export const BUSINESSES = [
 ];
 
 const CAP_H = 8;
+const d0 = (g) => (g.save.home ? 'Your tapri is set up beside your front door.' : 'Your tapri is set up in Taramandi Market, near where you started. Rent a room and it moves next to your door.');
 
 export class Business {
   constructor(game) {
     this.game = game;
     game.save.biz = game.save.biz || {};
+  }
+
+  // your chai tapri, standing in the street with your name on it
+  placeStall() {
+    const g = this.game;
+    if (this.stall) {
+      g.scene.remove(this.stall);
+      this.stall = null;
+    }
+    if (!g.save.biz.chai) return;
+    // in the open circle round the market banyan, facing the tree
+    const mx = Math.floor((SPAWN.x + 3072) / 128) * 128 - 3072 + 64, mz = Math.floor((SPAWN.z + 3072) / 128) * 128 - 3072 + 64;
+    let x = mx + 5, z = mz - 9, yaw = Math.atan2(mx - x, mz - z);
+    const d = g.activities && g.activities.homeDoor();
+    if (d) {
+      // beside your front door, facing the street
+      x = d.x + Math.cos(d.yaw) * 3.2;
+      z = d.z - Math.sin(d.yaw) * 3.2;
+      yaw = d.yaw;
+    }
+    const y = support(x, z, groundHeight(x, z) + 1);
+    const grp = new THREE.Group();
+    const b = new Builder(false);
+    b.box(0, 0, 0, 2.2, 0.95, 1.1, '#8a5a34');
+    b.box(0, 0.95, 0, 2.3, 0.06, 1.2, '#6b4423');
+    for (const [dx, dz] of [[-1.05, -0.5], [1.05, -0.5], [-1.05, 0.5], [1.05, 0.5]]) b.box(dx, 0, dz, 0.07, 2.3, 0.07, '#555');
+    b.box(0, 2.3, 0, 2.6, 0.08, 1.6, '#f2b134');
+    b.box(-0.6, 1.01, 0.1, 0.34, 0.4, 0.34, '#b0b0b0'); // the kettle
+    b.box(-0.6, 1.41, 0.1, 0.1, 0.1, 0.1, '#333');
+    for (let i = 0; i < 4; i++) b.box(0.15 + i * 0.22, 1.01, 0.25, 0.1, 0.16, 0.1, '#f4f1ea'); // glasses
+    b.box(1.6, 0, 0.2, 0.9, 0.45, 0.35, '#4b2e1a'); // bench
+    const m = new THREE.Mesh(b.build(), new THREE.MeshLambertMaterial({ vertexColors: true }));
+    grp.add(m);
+    // the name board
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 64;
+    const cx = c.getContext('2d');
+    cx.fillStyle = '#c0392b';
+    cx.fillRect(0, 0, 256, 64);
+    cx.fillStyle = '#ffd60a';
+    cx.font = '28px Bungee, Impact, sans-serif';
+    cx.textAlign = 'center';
+    cx.textBaseline = 'middle';
+    const name = (g.save.name || 'Your').slice(0, 12);
+    cx.fillText(`${name}'s Chai`.toUpperCase(), 128, 34);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 0.58), new THREE.MeshBasicMaterial({ map: tex }));
+    board.position.set(0, 2.65, 0.6);
+    grp.add(board);
+    const vendor = makePerson({ shirt: '#ecf0f1', pants: '#5d4037', still: true });
+    vendor.position.set(0, 0, -0.95);
+    grp.add(vendor);
+    grp.position.set(x, y, z);
+    grp.rotation.y = yaw;
+    g.scene.add(grp);
+    this.stall = grp;
+  }
+
+  interaction(p) {
+    if (!this.stall) return null;
+    const s = this.stall.position;
+    if (Math.hypot(p.x - s.x, p.z - s.z) > 3.4) return null;
+    const t = this.total();
+    return { label: t >= 1 ? `Your chai tapri: collect ₹${t.toLocaleString('en-IN')}` : 'Your chai tapri: have a cutting chai', use: () => {
+      if (this.total() >= 1) this.collect();
+      else {
+        this.game.ui.toast('On the house, boss. A cutting chai: faster running and a full turbo for 90 seconds.', 'good', 3500);
+        this.game.activities.buffT = 90;
+      }
+    } };
   }
 
   owned() {
@@ -67,6 +145,10 @@ export class Business {
     g.sound.play('cash');
     g.ui.toast(`You bought the ${b.name}. It makes ₹${b.rate.toLocaleString('en-IN')} an hour, even while you're away.`, 'good', 5000);
     g.activities.xp(100, 'New business');
+    if (b.id === 'chai') {
+      this.placeStall();
+      g.ui.toast(d0(g), 'good', 5000);
+    }
     g.ui.refreshPhone();
   }
 

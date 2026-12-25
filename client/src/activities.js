@@ -227,6 +227,8 @@ export class Activities {
     if (lf) return lf;
     const hk = g.traffic && g.traffic.interaction(p);
     if (hk) return hk;
+    const tap = g.business && g.business.interaction(p);
+    if (tap) return tap;
     // buildings close by
     const cx = chunkOf(p.x), cz = chunkOf(p.z);
     let best = null, bd = 3.2;
@@ -500,6 +502,7 @@ export class Activities {
         saveGame(s, true);
         close();
         this.homeMarker();
+        if (g.business) g.business.placeStall();
         g.ui.toast('This is your home now. Welcome!', 'good', 5000);
         g.sound.play('win');
       } }, `Take it for ₹${price.toLocaleString('en-IN')}`)));

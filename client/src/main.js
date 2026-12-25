@@ -170,6 +170,7 @@ class Game {
     this.sound.setMusic(this.save.music !== false);
     setTimeout(() => this.activities.visitStreak(), 6000);
     setTimeout(() => this.business.greet(), 9000);
+    setTimeout(() => this.business && this.business.placeStall(), 1200);
     // shop signs are painted with the display font, so wait for it briefly
     try {
       await Promise.race([document.fonts.load('28px Bungee'), new Promise((r) => setTimeout(r, 1500))]);

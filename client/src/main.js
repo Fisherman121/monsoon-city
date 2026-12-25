@@ -30,6 +30,7 @@ import { capturePhoto } from './photo.js';
 import { Fireworks } from './fireworks.js';
 import { Crossings } from './crossings.js';
 import { SkyLife } from './skylife.js';
+import { Pigeons } from './pigeons.js';
 import { Badges } from './badges.js';
 import { Police } from './police.js';
 import { Waterfall, FALLS } from './waterfall.js';
@@ -260,6 +261,7 @@ class Game {
     this.fireworks = new Fireworks(this);
     this.crossings = new Crossings(this);
     this.skylife = new SkyLife(this);
+    this.pigeons = new Pigeons(this);
     this.badges = new Badges(this);
     this.police = new Police(this);
     this.waterfall = new Waterfall(this);
@@ -786,6 +788,7 @@ class Game {
     this.effects.update(dt);
     this.fireworks.update(dt, weather);
     this.skylife.update(dt, weather);
+    this.pigeons.update(dt);
     this.badges.update(dt);
     this.police.update(dt);
     this.waterfall.update(dt);

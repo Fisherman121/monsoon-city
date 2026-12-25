@@ -213,6 +213,10 @@ export class Sound {
       case 'chat':
         this.tone(1200, 0.05, 'sine', 0.05);
         break;
+      case 'flutter':
+        // a flock taking off: a quick ripple of wing claps
+        for (let i = 0; i < 9; i++) this.burst(500 + Math.random() * 600, 0.07, 0.07 * (1 - i / 12), 'bandpass', i * 0.045 + Math.random() * 0.02);
+        break;
       case 'whoosh':
         this.burst(900, 0.35, 0.14, 'bandpass');
         this.burst(2200, 0.18, 0.06, 'bandpass', 0.05);

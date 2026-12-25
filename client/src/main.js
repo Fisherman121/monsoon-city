@@ -303,10 +303,15 @@ class Game {
       if (d) return d;
     }
     // start in the open market square, looking across it
-    for (let r = 0; r < 40; r += 3) {
-      const x = SPAWN.x + r, z = SPAWN.z + 9;
-      const hit = { x, y: groundHeight(x, z), z };
-      if (support(x, z, hit.y + 0.5) - hit.y < 0.3) return { x, z, yaw: Math.PI };
+    // (clear of stalls, so the first prompt isn't "Buy a snack")
+    const props = genChunk(chunkOf(SPAWN.x), chunkOf(SPAWN.z)).props;
+    const clear = (x, z) => !props.some((pr) => (pr.t === 'stall' || pr.t === 'busstop' || pr.t === 'atm' || pr.t === 'shrine') && Math.hypot(pr.x - x, pr.z - z) < 4.5);
+    for (const strict of [true, false]) {
+      for (let r = 0; r < 40; r += 3) {
+        const x = SPAWN.x + r, z = SPAWN.z + 9;
+        const hit = { x, y: groundHeight(x, z), z };
+        if (support(x, z, hit.y + 0.5) - hit.y < 0.3 && (!strict || clear(x, z))) return { x, z, yaw: Math.PI };
+      }
     }
     return { x: SPAWN.x, z: SPAWN.z, yaw: Math.PI };
   }

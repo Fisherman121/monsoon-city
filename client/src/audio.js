@@ -106,6 +106,42 @@ export class Sound {
     s.stop(t + dur + 0.1);
   }
 
+  // a two-tone police siren, louder the closer the jeep
+  siren(on) {
+    if (!this.ok) return;
+    if (on && !this.sirenO) {
+      const c = this.ctx;
+      const o = c.createOscillator();
+      o.type = 'square';
+      o.frequency.value = 700;
+      const lfo = c.createOscillator();
+      lfo.type = 'square';
+      lfo.frequency.value = 1.6;
+      const lg = c.createGain();
+      lg.gain.value = 130;
+      lfo.connect(lg).connect(o.frequency);
+      const f = c.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = 1800;
+      const g = c.createGain();
+      g.gain.value = 0;
+      o.connect(f).connect(g).connect(this.master);
+      o.start();
+      lfo.start();
+      this.sirenO = { o, lfo, g };
+    } else if (!on && this.sirenO) {
+      const { o, lfo, g } = this.sirenO;
+      g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.1);
+      o.stop(this.ctx.currentTime + 0.5);
+      lfo.stop(this.ctx.currentTime + 0.5);
+      this.sirenO = null;
+    }
+  }
+  sirenAt(d) {
+    if (!this.sirenO) return;
+    this.sirenO.g.gain.setTargetAtTime(0.05 * Math.max(0.08, 1 - d / 200), this.ctx.currentTime, 0.1);
+  }
+
   // one footstep: a soft thud, a little scuff, a splash when it's wet
   step(run, wet) {
     if (!this.ok) return;

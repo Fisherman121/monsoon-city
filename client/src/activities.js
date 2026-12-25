@@ -301,6 +301,8 @@ export class Activities {
   teleport(x, z, y, platform = false) {
     const g = this.game;
     g.emoteT = 0;
+    // jumping across the map calls the chase off, with no reward for it
+    if (g.chase && g.chase.active) g.chase.end('quiet');
     const fade = document.getElementById('fade');
     fade.style.opacity = '1';
     setTimeout(() => {
@@ -1026,8 +1028,11 @@ export class Activities {
   }
   onBumpPed() {
     this.game.ui.toast('Watch where you are going!', 'warn', 1500);
+    if (this.game.chase) this.game.chase.offence('ped');
   }
-  onCrashTraffic() {}
+  onCrashTraffic() {
+    if (this.game.chase) this.game.chase.offence('crash');
+  }
 
   // ------------------------------------------------------------ shells & viewpoints
   updateShells() {
@@ -1360,7 +1365,7 @@ export class Activities {
     else if (g.driving) g.save.stats.distance += Math.abs(g.driving.veh.speed) * dt;
     if (!this.job && (!this.round || this.round.phase === 'idle' || this.round.phase === 'results')) {
       const tut = this.tutorial();
-      g.ui.objective((g.life && g.life.battingObjective()) || tut || (g.stories && g.stories.objective()));
+      g.ui.objective((g.chase && g.chase.objective()) || (g.life && g.life.battingObjective()) || tut || (g.stories && g.stories.objective()));
     }
     // drift and air for challenges
     if (g.driving) {

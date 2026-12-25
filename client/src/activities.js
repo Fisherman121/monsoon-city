@@ -1597,7 +1597,7 @@ export class Activities {
     const tr = s.tried || {};
     const TRY = [
       ['Do a delivery', tr.deliver], ['Drive a fare', tr.fare], ['Ride the local train', tr.train], ['Ride the Big Wheel', tr.wheel],
-      ['Fly a kite from a rooftop', tr.kite || (s.stats.kitesCut || 0) > 0], ['Bat at gully cricket', tr.cricket], ['Score a goal on Lal Maidan', tr.goal],
+      ['Fly a kite from a rooftop', tr.kite || (s.stats.kitesCut || 0) > 0], ['Scatter the pigeons in a market', tr.pigeons], ['Bat at gully cricket', tr.cricket], ['Score a goal on Lal Maidan', tr.goal],
       ['Catch a fish', tr.fish], ['Ring a shrine bell', tr.bell], ['Try a street food', (s.tastes || []).length > 0], ['Pull off a near miss', tr.nearmiss],
       ['Shake off the police', (s.stats.escapes || 0) > 0], ['Find Dhundh Falls', !!s.fallsSeen], ['Rent a room', !!s.home],
       ['Buy a business', !!(s.biz && Object.keys(s.biz).length)], ['Wear a hat', (s.hat || 0) > 0], ['Snap a postcard', tr.photo], ['Play a live round', tr.round],

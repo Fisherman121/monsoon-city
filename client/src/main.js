@@ -1064,7 +1064,53 @@ class Game {
       mk('Graphics', qsel),
       el('div', { class: 'card' }, el('p', {}, `Running at about ${this.fps || '…'} frames a second on ${this.quality.name} graphics.`)),
       el('div', { class: 'card' }, el('div', { class: 'row' }, el('span', {}, 'Stuck somewhere?'), el('button', { class: 'btn alt', onclick: () => { this.ui.togglePhone(false); this.teleportHome(); } }, 'Go to the market'))),
+      this.transferCard(),
     );
+  }
+
+  // move progress between a phone and a computer with a code you copy across
+  transferCard() {
+    const s = this.save;
+    const out = el('textarea', { rows: 3, style: 'width:100%;margin-top:8px;font:12px monospace;display:none', readonly: true });
+    const inp = el('textarea', { rows: 3, placeholder: 'Paste a save code here', style: 'width:100%;margin-top:8px;font:12px monospace;display:none' });
+    const load = el('button', { class: 'btn', style: 'display:none;margin-top:6px', onclick: () => {
+      try {
+        const txt = inp.value.trim().replace(/\s+/g, '');
+        const data = JSON.parse(decodeURIComponent(escape(atob(txt.replace(/^MC1\./, '')))));
+        if (typeof data !== 'object' || typeof data.money !== 'number' || !Array.isArray(data.owned)) throw new Error('bad');
+        const keep = s.playerId;
+        for (const k of Object.keys(s)) delete s[k];
+        Object.assign(s, data, { playerId: keep });
+        saveGame(s, true);
+        this.ui.toast('Progress loaded. Reloading the city…', 'good');
+        setTimeout(() => location.reload(), 1200);
+      } catch {
+        this.ui.toast('That code didn\'t work. Copy the whole code and try again.', 'warn');
+      }
+    } }, 'Load this progress');
+    return el('div', { class: 'card' },
+      el('h3', {}, 'Move your progress'),
+      el('p', { class: 'small' }, 'Progress is kept on this device. To carry on somewhere else, copy the code here and load it on the other device. Loading replaces the progress there.'),
+      el('div', { class: 'row', style: 'gap:8px;justify-content:flex-start' },
+        el('button', { class: 'btn alt', onclick: async () => {
+          const { playerId, ...rest } = s;
+          void playerId;
+          const code = 'MC1.' + btoa(unescape(encodeURIComponent(JSON.stringify(rest))));
+          out.value = code;
+          out.style.display = 'block';
+          out.select();
+          try {
+            await navigator.clipboard.writeText(code);
+            this.ui.toast('Save code copied.', 'good');
+          } catch {
+            this.ui.toast('Select the code and copy it.', '');
+          }
+        } }, 'Copy save code'),
+        el('button', { class: 'btn alt', onclick: () => {
+          inp.style.display = load.style.display = 'block';
+          inp.focus();
+        } }, 'Enter a code')),
+      out, inp, load);
   }
 
   teleportHome() {

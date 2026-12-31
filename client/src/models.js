@@ -209,6 +209,32 @@ export function animatePerson(g, pose, speed, dt) {
     bendL = bendR = 1.35;
     u.armL.rotation.x = pose === 'ride' ? -1.2 : -0.3;
     u.armR.rotation.x = pose === 'ride' ? -1.2 : -0.3;
+  } else if (pose === 'down') {
+    // knocked flat on your back
+    u.body.rotation.x = -1.5;
+    u.body.position.y = 0.16;
+    u.armL.rotation.x = -2.6;
+    u.armR.rotation.x = -0.4;
+    u.armR.rotation.z = 0.6;
+    u.legL.rotation.x = 0.15;
+    u.legR.rotation.x = -0.25;
+    bendR = 0.5;
+  } else if (pose === 'punch') {
+    // a straight right, the left fist up as a guard
+    u.armR.rotation.x = -1.6;
+    u.armL.rotation.x = -1.1;
+    u.armL.rotation.z = 0.35;
+    u.body.rotation.x = 0.1;
+    u.legL.rotation.x = -0.35;
+    u.legR.rotation.x = 0.3;
+    bendL = 0.3;
+  } else if (pose === 'aim') {
+    // arm out straight, the other hand steadying it
+    u.armR.rotation.x = -1.55;
+    u.armL.rotation.x = -1.35;
+    u.armL.rotation.z = -0.45;
+    u.legL.rotation.x = -0.2;
+    u.legR.rotation.x = 0.2;
   } else if (pose === 'swim') {
     u.body.rotation.x = 1.3;
     u.body.position.y = -0.9;
@@ -273,8 +299,8 @@ export function animatePerson(g, pose, speed, dt) {
     u.armR.rotation.x = -Math.sin(u.phase * 0.5) * 0.04;
     u.armR.rotation.z = 0;
   }
-  if (pose !== 'wave' && pose !== 'namaste' && pose !== 'dance') u.armR.rotation.z = 0;
-  if (pose !== 'namaste' && pose !== 'dance') u.armL.rotation.z = 0;
+  if (pose !== 'wave' && pose !== 'namaste' && pose !== 'dance' && pose !== 'down') u.armR.rotation.z = 0;
+  if (pose !== 'namaste' && pose !== 'dance' && pose !== 'punch' && pose !== 'aim') u.armL.rotation.z = 0;
   if (pose !== 'dance') u.body.rotation.y = 0;
   if (kneeL) {
     const f = Math.min(1, dt * 18);

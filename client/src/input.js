@@ -32,7 +32,7 @@ export class Input {
       if (this.touch && e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents) return;
       if (!this.locked && this.wantLock && !this.typing) {
         canvas.requestPointerLock?.();
-      }
+      } else if (this.locked && e.button === 0) this.pressed.add('attack');
       this.mouseDown = true;
       this.pressed.add('Mouse' + e.button);
     });
@@ -225,6 +225,7 @@ export class Input {
       reset: !t && (p.has('KeyR') || p.has('reset')),
       job: !t && (p.has('KeyJ') || p.has('job')),
       emote: !t && (p.has('KeyG') || p.has('emote')),
+      attack: !t && (p.has('KeyX') || p.has('attack')),
       pick: t ? null : p.has('Digit1') ? 'wave' : p.has('Digit2') ? 'namaste' : p.has('Digit3') ? 'dance' : p.has('Digit4') ? 'sitg' : null,
       escape: p.has('Escape'),
     };

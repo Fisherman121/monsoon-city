@@ -92,7 +92,7 @@ function broadcast(w, m, except) {
 }
 
 function publicInfo(p) {
-  return { id: p.id, name: p.name, color: p.color, hat: p.hat || 0, lvl: p.lvl, x: p.x, y: p.y, z: p.z };
+  return { id: p.id, name: p.name, color: p.color, hat: p.hat || 0, lvl: p.lvl, x: p.x, y: p.y, z: p.z, inv: Math.max(0, (p.inv || 0) - Date.now()) };
 }
 
 // ------------------------------------------------------------------ leaderboard
@@ -183,6 +183,11 @@ function handle(p, m) {
       p.lvl = Math.max(1, Math.min(100, Number(m.lvl) || 1));
       const world = pickWorld();
       p.world = world;
+      // a few seconds of protection when you arrive
+      p.hp = 100;
+      p.inv = Date.now() + INV_MS;
+      p.down = 0;
+      p.atkT = 0;
       world.players.set(p.id, p);
       send(p, {
         t: 'welcome', id: p.id, time: Date.now(), world: world.name, online: world.players.size,
@@ -274,6 +279,9 @@ function handle(p, m) {
       w.ballDirty = true;
       break;
     }
+    case 'atk':
+      if (w) attack(w, p, m);
+      break;
     case 'rtag':
     case 'rclaim':
     case 'rcp':
@@ -284,6 +292,47 @@ function handle(p, m) {
       break;
     default:
   }
+}
+
+// ------------------------------------------------------------------ fights
+// Punches and shots between players. Clients aim and say whom they hit;
+// the server checks range, cooldown and protection, keeps health and
+// decides when someone goes down.
+const INV_MS = 5000; // protection after spawning or getting back up
+const DOWN_MS = 3000; // time on the ground before getting back up
+const WEAPONS = {
+  p: { range: 4.5, cd: 380, dmg: 25 },
+  s: { range: 75, cd: 280, dmg: 20 },
+};
+function attack(w, p, m) {
+  const wp = WEAPONS[m.w];
+  if (!wp) return;
+  const now = Date.now();
+  if (now - p.atkT < wp.cd || now < p.down) return;
+  p.atkT = now;
+  // swinging or firing gives up your own protection
+  if (p.inv > now) {
+    p.inv = 0;
+    broadcast(w, { t: 'inv', id: p.id, ms: 0 });
+  }
+  const fx = { t: 'atk', by: p.id, w: m.w };
+  for (const k of ['x', 'y', 'z']) if (Number.isFinite(m[k])) fx[k] = Math.round(m[k] * 10) / 10;
+  const q = m.id && m.id !== p.id ? w.players.get(String(m.id)) : null;
+  if (q && Math.hypot(q.x - p.x, q.z - p.z, (q.y - p.y) * 0.5) <= wp.range && now >= q.down && now >= q.inv) {
+    q.hp -= wp.dmg;
+    fx.id = q.id;
+    if (q.hp <= 0) {
+      q.hp = 100;
+      q.down = now + DOWN_MS;
+      q.inv = now + DOWN_MS + INV_MS;
+      broadcast(w, fx, p);
+      broadcast(w, { t: 'down', id: q.id, by: p.id, name: p.name, victim: q.name, back: DOWN_MS, inv: INV_MS });
+      return;
+    }
+    fx.hp = q.hp;
+  }
+  broadcast(w, fx, p);
+  if (fx.id) send(p, { t: 'hitok', id: q.id, hp: q.hp });
 }
 
 // ------------------------------------------------------------------ live rounds

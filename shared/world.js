@@ -332,6 +332,78 @@ export function isRailLine(axis, k) {
   return k === RAIL.kz1 || k === RAIL.kz2;
 }
 
+// Streets wander a little instead of running ruler-straight: each road line
+// drifts sideways along its length by up to BEND_MAX metres, as a smooth sum
+// of two slow waves seeded from the line. Rail lines stay straight.
+export const BEND_MAX = 14;
+// how much of a street's bulge the block gives up up front (the rest is
+// trimmed building by building, so frontages step along the curve)
+const BLOCK_SHRINK = 0.35;
+const bendCache = new Map();
+function bendParams(axis, k) {
+  const key = (axis === 'v' ? 1 : 2) * 1000 + k;
+  let p = bendCache.get(key);
+  if (!p) {
+    const s = axis === 'v' ? 11 : 13;
+    const a = isRailLine(axis, k) ? 0 : (k % 6 === 0 ? 5 : 7) + hash01(k, s, 701) * (k % 6 === 0 ? 4 : 7);
+    p = {
+      a,
+      f1: (Math.PI * 2) / (380 + hash01(k, s, 702) * 220),
+      f2: (Math.PI * 2) / (150 + hash01(k, s, 703) * 90),
+      p1: hash01(k, s, 704) * 6.283,
+      p2: hash01(k, s, 705) * 6.283,
+    };
+    bendCache.set(key, p);
+  }
+  return p;
+}
+// sideways drift of line k at position t along it (z for 'v' lines, x for 'h')
+export function bend(axis, k, t) {
+  const p = bendParams(axis, k);
+  if (!p.a) return 0;
+  return p.a * (0.62 * Math.sin(t * p.f1 + p.p1) + 0.38 * Math.sin(t * p.f2 + p.p2));
+}
+export function bendSlope(axis, k, t) {
+  const p = bendParams(axis, k);
+  if (!p.a) return 0;
+  return p.a * (0.62 * p.f1 * Math.cos(t * p.f1 + p.p1) + 0.38 * p.f2 * Math.cos(t * p.f2 + p.p2));
+}
+// where the middle of road line k sits, at position t along it
+export const roadPos = (axis, k, t) => lineCoord(k) + bend(axis, k, t);
+// the point where vertical line kx meets horizontal line kz
+const junctionCache = new Map();
+export function junctionPoint(kx, kz) {
+  const key = kx * 4096 + kz;
+  let j = junctionCache.get(key);
+  if (!j) {
+    let x = lineCoord(kx), z = lineCoord(kz);
+    for (let i = 0; i < 4; i++) {
+      x = roadPos('v', kx, z);
+      z = roadPos('h', kz, x);
+    }
+    j = { x, z };
+    junctionCache.set(key, j);
+  }
+  return { x: j.x, z: j.z };
+}
+// Which block-long piece (segment) of line k is position t along it on?
+// Pieces run from one real junction to the next, not from grid line to grid line.
+export function segStart(axis, k, c) {
+  return axis === 'v' ? junctionPoint(k, c).z : junctionPoint(c, k).x;
+}
+export function segOf(axis, k, t) {
+  let c = chunkOf(t);
+  if (t < segStart(axis, k, c)) c--;
+  else if (t >= segStart(axis, k, c + 1)) c++;
+  return c;
+}
+// furthest the line drifts into (sign +1) or out of (-1) the span [a, b]
+function bendExtent(axis, k, a, b, sign) {
+  let m = -Infinity;
+  for (let i = 0; i <= 8; i++) m = Math.max(m, sign * bend(axis, k, a + ((b - a) * i) / 8));
+  return Math.max(0, m);
+}
+
 // Is there a road on line k (axis 'v' means x = const) beside chunk row/col c?
 export function lineHasRoad(axis, k, c) {
   const a = axis === 'v' ? chunkInfo(k - 1, c) : chunkInfo(c, k - 1);
@@ -368,18 +440,20 @@ export function roadAt(x, z) {
   const cz = chunkOf(z);
   // vertical lines (x = const)
   const kx = Math.round((x + HALF) / CHUNK);
-  const lx = lineCoord(kx);
+  const lx = roadPos('v', kx, z);
   const dx = Math.abs(x - lx);
-  if (dx < 16 && lineHasRoad('v', kx, cz)) {
-    const w = lineWidth('v', kx, cz);
+  const sz = dx < 16 ? segOf('v', kx, z) : cz;
+  if (dx < 16 && lineHasRoad('v', kx, sz)) {
+    const w = lineWidth('v', kx, sz);
     if (dx < w / 2) best = { kind: w === 28 ? 'rail' : 'road', axis: 'v', k: kx, w, d: x - lx };
     else if (dx < w / 2 + 3) best = { kind: 'walk', axis: 'v', k: kx, w, d: x - lx };
   }
   const kz = Math.round((z + HALF) / CHUNK);
-  const lz = lineCoord(kz);
+  const lz = roadPos('h', kz, x);
   const dz = Math.abs(z - lz);
-  if (dz < 16 && lineHasRoad('h', kz, cx)) {
-    const w = lineWidth('h', kz, cx);
+  const sx = dz < 16 ? segOf('h', kz, x) : cx;
+  if (dz < 16 && lineHasRoad('h', kz, sx)) {
+    const w = lineWidth('h', kz, sx);
     let r = null;
     if (dz < w / 2) r = { kind: w === 28 ? 'rail' : 'road', axis: 'h', k: kz, w, d: z - lz };
     else if (dz < w / 2 + 3) r = { kind: 'walk', axis: 'h', k: kz, w, d: z - lz };
@@ -556,18 +630,51 @@ export function genChunk(cx, cz) {
   const r = rng(hashInt(cx, cz, SEED));
   const x0 = chunkMin(cx);
   const z0 = chunkMin(cz);
-  const out = { cx, cz, info, buildings: [], trees: [], props: [] };
+  const out = { cx, cz, info, buildings: [], trees: [], props: [], plazas: [] };
 
   // usable interior after the surrounding roads and footpaths
-  const left = x0 + roadHalf('v', cx, cz);
-  const right = x0 + CHUNK - roadHalf('v', cx + 1, cz);
-  const top = z0 + roadHalf('h', cz, cx);
-  const bottom = z0 + CHUNK - roadHalf('h', cz + 1, cx);
+  // (pushed in where a wandering street bulges into the block)
+  const left = x0 + roadHalf('v', cx, cz) + (lineHasRoad('v', cx, cz) ? bendExtent('v', cx, z0, z0 + CHUNK, 1) * BLOCK_SHRINK : 0);
+  const right = x0 + CHUNK - roadHalf('v', cx + 1, cz) - (lineHasRoad('v', cx + 1, cz) ? bendExtent('v', cx + 1, z0, z0 + CHUNK, -1) * BLOCK_SHRINK : 0);
+  const top = z0 + roadHalf('h', cz, cx) + (lineHasRoad('h', cz, cx) ? bendExtent('h', cz, x0, x0 + CHUNK, 1) * BLOCK_SHRINK : 0);
+  const bottom = z0 + CHUNK - roadHalf('h', cz + 1, cx) - (lineHasRoad('h', cz + 1, cx) ? bendExtent('h', cz + 1, x0, x0 + CHUNK, -1) * BLOCK_SHRINK : 0);
   const W = right - left;
   const D = bottom - top;
   const pal = PALETTES[info.type] || PALETTES.res;
 
+  // the nearest a building may come to a wandering street over the span [a, b]
+  const streetLimit = (axis, k, c, a, b, sign) => {
+    if (!lineHasRoad(axis, k, c)) return sign > 0 ? -Infinity : Infinity;
+    const half = roadHalf(axis, k, c);
+    let m = sign > 0 ? -Infinity : Infinity;
+    for (let i = 0; i <= 6; i++) {
+      const v = roadPos(axis, k, a + ((b - a) * i) / 6) + sign * half;
+      m = sign > 0 ? Math.max(m, v) : Math.min(m, v);
+    }
+    return m;
+  };
+  // Keep a building off the street; shopfronts and old-town houses also
+  // step forward to meet it, so the frontage follows the curve of the road.
+  const fitStreets = (x, z, w, d, front) => {
+    let x1 = x - w / 2, x2 = x + w / 2, z1 = z - d / 2, z2 = z + d / 2;
+    const L = streetLimit('v', cx, cz, z1, z2, 1), R = streetLimit('v', cx + 1, cz, z1, z2, -1);
+    if (x1 < L || (front && L > -Infinity && x1 - left < 1.5)) x1 = L;
+    if (x2 > R || (front && R < Infinity && right - x2 < 1.5)) x2 = R;
+    const T = streetLimit('h', cz, cx, x1, x2, 1), Bm = streetLimit('h', cz + 1, cx, x1, x2, -1);
+    if (z1 < T || (front && T > -Infinity && z1 - top < 1.5)) z1 = T;
+    if (z2 > Bm || (front && Bm < Infinity && bottom - z2 < 1.5)) z2 = Bm;
+    // never past the chunk's own edge
+    x1 = Math.max(x1, x0 + 0.3);
+    x2 = Math.min(x2, x0 + CHUNK - 0.3);
+    z1 = Math.max(z1, z0 + 0.3);
+    z2 = Math.min(z2, z0 + CHUNK - 0.3);
+    if (x2 - x1 < Math.max(3, w * 0.4) || z2 - z1 < Math.max(3, d * 0.4)) return null;
+    return [(x1 + x2) / 2, (z1 + z2) / 2, x2 - x1, z2 - z1];
+  };
   const addB = (style, x, z, w, d, h, extra = {}) => {
+    const fit = fitStreets(x, z, w, d, style === 'old' || style === 'shop');
+    if (!fit) return null;
+    [x, z, w, d] = fit;
     if (!lotFree(x, z, w, d, info.type === 'docks' || info.type === 'village' ? 20 : 140)) return null;
     const b = makeBuilding(r, style, x, z, w, d, h, extra.color || r.pick(pal));
     Object.assign(b, extra);
@@ -636,6 +743,16 @@ export function genChunk(cx, cz) {
       [mx + 3.5, right, mz + 3.5, bottom],
     ];
     const isTowerChunk = cx === chunkOf(LANDMARKS.clockTower.x) && cz === chunkOf(LANDMARKS.clockTower.z);
+    // now and then the two lanes meet in a small paved chowk with a tree
+    const chowk = !isTowerChunk && r.chance(0.45) ? { x: mx, z: mz, r: r.range(11, 17) } : null;
+    if (chowk) {
+      out.plazas.push(chowk);
+      const d = chowk.r * 0.55;
+      addTree(mx + d, mz + d, r.chance(0.5) ? 'banyan' : 'gulmohar', 1.05);
+      out.props.push({ t: 'shrine', x: mx - d, z: mz + d, rot: Math.PI / 4 });
+      out.props.push({ t: 'lamp', x: mx + d, z: mz - d, rot: 0 });
+      if (r.chance(0.6)) out.props.push({ t: 'stall', x: mx - d, z: mz - d, rot: Math.PI / 4, c: r.pick(['#2f6fb5', '#e0503a', '#f0b429', '#2f9e6b']), goods: r.int(0, 4) });
+    }
     for (let q = 0; q < 4; q++) {
       const [qa, qb, qc, qd] = quads[q];
       if (isTowerChunk) continue;
@@ -650,6 +767,8 @@ export function genChunk(cx, cz) {
           const gap = r.range(0.25, 0.55);
           const floors = r.int(2, 5);
           const h = floors * 3.2 + 0.6;
+          const bx = qa + cw * (i + 0.5), bz = qc + cd * (j + 0.5);
+          if (chowk && Math.hypot(bx - chowk.x, bz - chowk.z) < chowk.r + Math.max(cw, cd) * 0.5) continue;
           const edge = i === 0 || j === 0 || i === nx - 1 || j === nz - 1;
           const b = addB('old', qa + cw * (i + 0.5), qc + cd * (j + 0.5), cw - gap, cd - gap, h, {
             shop: edge && r.chance(0.55) ? r.int(0, SHOP_NAMES.length - 1) : -1,
@@ -824,7 +943,7 @@ export function genChunk(cx, cz) {
       ]) {
         if (!lineHasRoad(axis, k, c)) continue;
         const w = lineWidth(axis, k, c);
-        const lc = lineCoord(k) + off * (w / 2 + 1.2);
+        const lc = roadPos(axis, k, axis === 'v' ? z0 + s : x0 + s) + off * (w / 2 + 1.2);
         const px = axis === 'v' ? lc : x0 + s;
         const pz = axis === 'v' ? z0 + s : lc;
         if (terrainHeight(px, pz) < 0.4) continue;
@@ -833,7 +952,7 @@ export function genChunk(cx, cz) {
       }
     }
     if ((info.type === 'res' || info.type === 'cbd') && r.chance(0.25)) {
-      out.props.push({ t: 'busstop', x: x0 + 64, z: z0 + roadHalf('h', cz, cx) - 1.5, rot: 0 });
+      out.props.push({ t: 'busstop', x: x0 + 64, z: roadPos('h', cz, x0 + 64) + roadHalf('h', cz, cx) - 1.5, rot: 0 });
     }
   }
   // coastal road palms and lamps
@@ -894,10 +1013,10 @@ export function nearestRoadPoint(x, z) {
   for (let dk = -1; dk <= 1; dk++) {
     const k = kx + dk;
     const cz = chunkOf(z);
-    if (lineHasRoad('v', k, cz)) cands.push({ x: lineCoord(k), z, axis: 'v', k });
+    if (lineHasRoad('v', k, cz)) cands.push({ x: roadPos('v', k, z), z, axis: 'v', k });
     const k2 = kz + dk;
     const cx = chunkOf(x);
-    if (lineHasRoad('h', k2, cx)) cands.push({ x, z: lineCoord(k2), axis: 'h', k: k2 });
+    if (lineHasRoad('h', k2, cx)) cands.push({ x, z: roadPos('h', k2, x), axis: 'h', k: k2 });
   }
   let best = null;
   let bd = Infinity;

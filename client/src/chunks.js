@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { Builder } from './geom.js';
 import {
-  CHUNK, NCH, HALF, chunkMin, chunkInfo, genChunk, terrainHeight, lineHasRoad, lineWidth, lineCoord,
+  CHUNK, NCH, HALF, chunkMin, chunkInfo, genChunk, terrainHeight, lineHasRoad, lineWidth, lineCoord, roadPos, segStart,
   coastX, creekZ, creekWidth, deckHeight, isRailLine, COAST_ROAD_OFFSET, COAST_ROAD_W, STATIONS, chunkOf, rng,
   RAIL, LANDMARKS, FIELD,
 } from '../../shared/world.js';
@@ -248,6 +248,32 @@ export class ChunkManager {
       g.stroke();
     }
 
+    // paved chowks where old-town lanes meet
+    for (const pl of genChunk(cx, cz).plazas || []) {
+      g.fillStyle = '#b8ab95';
+      g.beginPath();
+      g.arc(X(pl.x), Z(pl.z), pl.r * k, 0, Math.PI * 2);
+      g.fill();
+      g.save();
+      g.clip();
+      g.strokeStyle = 'rgba(90,75,60,0.25)';
+      g.lineWidth = Math.max(1, 0.12 * k);
+      for (let q = -pl.r; q <= pl.r; q += 1.6) {
+        g.beginPath();
+        g.moveTo(X(pl.x + q), Z(pl.z - pl.r));
+        g.lineTo(X(pl.x + q), Z(pl.z + pl.r));
+        g.moveTo(X(pl.x - pl.r), Z(pl.z + q));
+        g.lineTo(X(pl.x + pl.r), Z(pl.z + q));
+        g.stroke();
+      }
+      g.restore();
+      g.strokeStyle = '#8d806c';
+      g.lineWidth = Math.max(1, 0.5 * k);
+      g.beginPath();
+      g.arc(X(pl.x), Z(pl.z), pl.r * k, 0, Math.PI * 2);
+      g.stroke();
+    }
+
     // beach and sea bed, row by row
     const step = Math.max(1, Math.round(1 / k * 2));
     for (let pz = 0; pz < S; pz += step) {
@@ -277,89 +303,106 @@ export class ChunkManager {
         }
     }
 
-    // roads: footpaths first, then asphalt, then markings
+    // roads: footpaths first, then asphalt, then markings.
+    // Streets wander, so every block-long piece of road near this chunk is
+    // painted in one-metre slices along its curve, from one real junction
+    // to the next; the canvas keeps only what falls inside the chunk.
     const lines = [];
-    for (const [axis, k2, c2] of [['v', cx, cz], ['v', cx + 1, cz], ['h', cz, cx], ['h', cz + 1, cx]]) {
-      if (!lineHasRoad(axis, k2, c2)) continue;
-      lines.push({ axis, k: k2, w: lineWidth(axis, k2, c2), at: lineCoord(k2), rail: isRailLine(axis, k2) && lineWidth(axis, k2, c2) === 28 });
-    }
-    const rectFor = (L, half) => {
-      if (L.axis === 'v') return [X(L.at - half), 0, half * 2 * k, S];
-      return [0, Z(L.at - half), S, half * 2 * k];
+    const addSeg = (axis, kk, c) => {
+      if (c < 0 || c >= NCH || !lineHasRoad(axis, kk, c)) return;
+      const w = lineWidth(axis, kk, c);
+      // run a little past a junction where the road carries on, stop at
+      // the middle of the crossing street where it doesn't
+      const a = segStart(axis, kk, c) - (lineHasRoad(axis, kk, c - 1) ? 1 : 0);
+      const b = segStart(axis, kk, c + 1) + (lineHasRoad(axis, kk, c + 1) ? 1 : 0);
+      const lo = axis === 'v' ? z0 : x0;
+      if (b < lo - 2 || a > lo + CHUNK + 2) return;
+      lines.push({ axis, k: kk, c, w, a, b, pos: (t) => roadPos(axis, kk, t), rail: isRailLine(axis, kk) && w === 28 });
+    };
+    for (const kk of [cx, cx + 1]) for (const c of [cz - 1, cz, cz + 1]) addSeg('v', kk, c);
+    for (const kk of [cz, cz + 1]) for (const c of [cx - 1, cx, cx + 1]) addSeg('h', kk, c);
+    const lo = (L) => Math.max(L.a, (L.axis === 'v' ? z0 : x0) - 2);
+    const hi = (L) => Math.min(L.b, (L.axis === 'v' ? z0 : x0) + CHUNK + 2);
+    const band = (L, half) => {
+      for (let t = lo(L); t < hi(L); t += 1) {
+        const c = L.pos(t + 0.5);
+        const len = Math.min(1, hi(L) - t);
+        if (L.axis === 'v') g.fillRect(X(c - half), Z(t), half * 2 * k, len * k + 0.6);
+        else g.fillRect(X(t), Z(c - half), len * k + 0.6, half * 2 * k);
+      }
     };
     for (const L of lines) {
       g.fillStyle = '#aaa59b';
-      g.fillRect(...rectFor(L, L.w / 2 + 3));
+      band(L, L.w / 2 + 3);
       g.fillStyle = '#8c877e';
-      const rr = rectFor(L, L.w / 2 + 0.35);
-      g.fillRect(...rr);
+      band(L, L.w / 2 + 0.35);
     }
     for (const L of lines) {
       g.fillStyle = '#3f4146';
-      g.fillRect(...rectFor(L, L.w / 2));
+      band(L, L.w / 2);
     }
     // asphalt patches
     for (const L of lines) {
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 3; i++) {
         g.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.05)';
-        const along = r() * S;
-        const across = (L.at + r.range(-L.w / 2, L.w / 2) - (L.axis === 'v' ? x0 : z0)) * k;
-        if (L.axis === 'v') g.fillRect(across, along, r.range(1, 3) * k, r.range(2, 7) * k);
-        else g.fillRect(along, across, r.range(2, 7) * k, r.range(1, 3) * k);
+        const t = lo(L) + r() * (hi(L) - lo(L));
+        const across = L.pos(t) + r.range(-L.w / 2, L.w / 2);
+        if (L.axis === 'v') g.fillRect(X(across), Z(t), r.range(1, 3) * k, r.range(2, 7) * k);
+        else g.fillRect(X(t), Z(across), r.range(2, 7) * k, r.range(1, 3) * k);
       }
     }
     // centre markings, skipping junctions
-    const inJunction = (axis, along) => {
-      for (const L of lines) {
-        if (L.axis === axis) continue;
-        if (Math.abs(along - L.at) < L.w / 2 + 3) return true;
+    const inJunction = (L, t) => {
+      const here = L.pos(t);
+      const px = L.axis === 'v' ? here : t, pz = L.axis === 'v' ? t : here;
+      for (const M of lines) {
+        if (M.axis === L.axis) continue;
+        const mt = M.axis === 'v' ? pz : px;
+        if (mt < M.a - 1 || mt > M.b + 1) continue;
+        const d = (M.axis === 'v' ? px : pz) - M.pos(mt);
+        if (Math.abs(d) < M.w / 2 + 3) return true;
       }
       return false;
     };
     for (const L of lines) {
-      const len = CHUNK;
-      const from = L.axis === 'v' ? z0 : x0;
-      for (let s = 0; s < len; s += 1) {
-        const along = from + s;
-        if (inJunction(L.axis, along)) continue;
-        const across = L.at - (L.axis === 'v' ? x0 : z0);
-        const paint = (off, wdt, color) => {
-          g.fillStyle = color;
-          if (L.axis === 'v') g.fillRect((across + off - wdt / 2) * k, s * k, wdt * k, 1 * k + 0.5);
-          else g.fillRect(s * k, (across + off - wdt / 2) * k, 1 * k + 0.5, wdt * k);
-        };
+      const paint = (t, off, wdt, color) => {
+        const c = L.pos(t + 0.5) + off;
+        g.fillStyle = color;
+        if (L.axis === 'v') g.fillRect(X(c - wdt / 2), Z(t), wdt * k, k + 0.5);
+        else g.fillRect(X(t), Z(c - wdt / 2), k + 0.5, wdt * k);
+      };
+      for (let t = Math.ceil(lo(L)); t < hi(L); t += 1) {
+        if (inJunction(L, t + 0.5)) continue;
+        const s = ((t % 6) + 6) % 6;
         if (L.rail) {
-          paint(0, 9, '#6f655c');
-          if (s % 2 === 0) paint(0, 2.6, '#4a3b30'); // sleepers
-          paint(-0.75, 0.18, '#c9c9c9');
-          paint(0.75, 0.18, '#c9c9c9');
-          paint(-4.6, 0.4, '#e8e2d0');
-          paint(4.6, 0.4, '#e8e2d0');
+          paint(t, 0, 9, '#6f655c');
+          if (s % 2 === 0) paint(t, 0, 2.6, '#4a3b30'); // sleepers
+          paint(t, -0.75, 0.18, '#c9c9c9');
+          paint(t, 0.75, 0.18, '#c9c9c9');
+          paint(t, -4.6, 0.4, '#e8e2d0');
+          paint(t, 4.6, 0.4, '#e8e2d0');
         } else if (L.w >= 18) {
-          paint(-0.3, 0.25, '#e9c23f');
-          paint(0.3, 0.25, '#e9c23f');
-          if (s % 6 < 3) {
-            paint(-L.w / 4, 0.2, '#ececec');
-            paint(L.w / 4, 0.2, '#ececec');
+          paint(t, -0.3, 0.25, '#e9c23f');
+          paint(t, 0.3, 0.25, '#e9c23f');
+          if (s < 3) {
+            paint(t, -L.w / 4, 0.2, '#ececec');
+            paint(t, L.w / 4, 0.2, '#ececec');
           }
-        } else if (s % 6 < 3) paint(0, 0.22, '#ececec');
+        } else if (s < 3) paint(t, 0, 0.22, '#ececec');
       }
-      // zebra crossings at both ends of the chunk edge
-      for (const end of [0, CHUNK]) {
-        const along = from + end;
-        if (!inJunction(L.axis, along)) continue;
-        for (const dir of [1, -1]) {
-          let start = end + dir * 0;
-          // step out of the junction
-          let s = start;
-          while (s >= 0 && s <= CHUNK && inJunction(L.axis, from + s)) s += dir;
-          if (s < 0 || s > CHUNK) continue;
-          const across = L.at - (L.axis === 'v' ? x0 : z0);
-          g.fillStyle = 'rgba(240,240,240,0.85)';
-          for (let q = -L.w / 2 + 0.8; q < L.w / 2 - 0.5; q += 1.4) {
-            if (L.axis === 'v') g.fillRect((across + q) * k, (s + (dir > 0 ? 0.5 : -3.5)) * k, 0.8 * k, 3 * k);
-            else g.fillRect((s + (dir > 0 ? 0.5 : -3.5)) * k, (across + q) * k, 3 * k, 0.8 * k);
-          }
+      // zebra crossings just outside each junction this piece meets
+      if (L.rail) continue;
+      for (const [t0, dir] of [[L.a, 1], [L.b, -1]]) {
+        let t = t0;
+        let guard = 0;
+        while (guard++ < 40 && inJunction(L, t)) t += dir;
+        if (guard <= 1 || guard >= 40) continue;
+        const c = L.pos(t);
+        g.fillStyle = 'rgba(240,240,240,0.85)';
+        for (let q = -L.w / 2 + 0.8; q < L.w / 2 - 0.5; q += 1.4) {
+          const tt = t + (dir > 0 ? 0.5 : -3.5);
+          if (L.axis === 'v') g.fillRect(X(c + q), Z(tt), 0.8 * k, 3 * k);
+          else g.fillRect(X(tt), Z(c + q), 3 * k, 0.8 * k);
         }
       }
     }
@@ -1030,9 +1073,8 @@ function infrastructure(B, cx, cz) {
   for (const [axis, k, c] of [['v', cx, cz], ['h', cz, cx]]) {
     if (!lineHasRoad(axis, k, c)) continue;
     const w = lineWidth(axis, k, c);
-    const at = lineCoord(k);
     const rail = isRailLine(axis, k) && w === 28;
-    const pt = (s, off) => (axis === 'v' ? [at + off, z0 + s] : [x0 + s, at + off]);
+    const pt = (s, off) => (axis === 'v' ? [roadPos(axis, k, z0 + s) + off, z0 + s] : [x0 + s, roadPos(axis, k, x0 + s) + off]);
     // bridge decks over the creek
     let prev = null;
     for (let s = 0; s <= CHUNK; s += 4) {

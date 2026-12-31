@@ -2,7 +2,7 @@
 // with a bell and flashing lights when a train comes, and traffic that
 // waits for them. Gates are built only near the player.
 import * as THREE from 'three';
-import { RAIL, lineCoord, lineHasRoad, lineWidth, groundHeight, NCH } from '../../shared/world.js';
+import { RAIL, lineCoord, roadPos, lineHasRoad, lineWidth, groundHeight, NCH } from '../../shared/world.js';
 
 // every street that crosses the four straight runs of the loop
 export const CROSSINGS = (() => {
@@ -14,13 +14,13 @@ export const CROSSINGS = (() => {
     // west and east runs (x fixed): streets along x (axis 'h', z = c)
     if (c > Z1 + m && c < Z2 - m) {
       for (const [kx, X] of [[RAIL.kx1, X1], [RAIL.kx2, X2]]) {
-        if (lineHasRoad('h', k, kx - 1) || lineHasRoad('h', k, kx)) out.push({ x: X, z: c, road: 'h', w: Math.max(lineWidth('h', k, kx - 1), lineWidth('h', k, kx)) });
+        if (lineHasRoad('h', k, kx - 1) || lineHasRoad('h', k, kx)) out.push({ x: X, z: roadPos('h', k, X), road: 'h', w: Math.max(lineWidth('h', k, kx - 1), lineWidth('h', k, kx)) });
       }
     }
     // north and south runs (z fixed): streets along z (axis 'v', x = c)
     if (c > X1 + m && c < X2 - m) {
       for (const [kz, Z] of [[RAIL.kz1, Z1], [RAIL.kz2, Z2]]) {
-        if (lineHasRoad('v', k, kz - 1) || lineHasRoad('v', k, kz)) out.push({ x: c, z: Z, road: 'v', w: Math.max(lineWidth('v', k, kz - 1), lineWidth('v', k, kz)) });
+        if (lineHasRoad('v', k, kz - 1) || lineHasRoad('v', k, kz)) out.push({ x: roadPos('v', k, Z), z: Z, road: 'v', w: Math.max(lineWidth('v', k, kz - 1), lineWidth('v', k, kz)) });
       }
     }
   }

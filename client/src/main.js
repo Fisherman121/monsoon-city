@@ -3,7 +3,7 @@ import './compat.js';
 import * as THREE from 'three';
 import {
   SPAWN, HALF, NCH, chunkOf, chunkInfo, genChunk, groundHeight, nearestRoadPoint, roadAt, terrainHeight,
-  DISTRICTS, LANDMARKS, lineCoord, coastX, hash01, CHUNK, chunkMin, buildingsNear,
+  DISTRICTS, LANDMARKS, lineCoord, roadPos, coastX, hash01, CHUNK, chunkMin, buildingsNear,
 } from '../../shared/world.js';
 import { weatherAt } from '../../shared/weather.js';
 import { ChunkManager } from './chunks.js';
@@ -176,9 +176,6 @@ class Game {
     this.sound = new Sound(this);
     this.sound.unlock();
     this.sound.setMusic(this.save.music !== false);
-    setTimeout(() => this.activities.visitStreak(), 6000);
-    setTimeout(() => this.business.greet(), 9000);
-    setTimeout(() => this.business && this.business.placeStall(), 1200);
     // shop signs are painted with the display font, so wait for it briefly
     try {
       await Promise.race([document.fonts.load('28px Bungee'), new Promise((r) => setTimeout(r, 1500))]);
@@ -188,6 +185,10 @@ class Game {
     await new Promise((r) => setTimeout(r, 30));
     try {
       this.init();
+      // greetings only once the city is actually running
+      setTimeout(() => this.activities && this.activities.visitStreak(), 6000);
+      setTimeout(() => this.business && this.business.greet(), 9000);
+      setTimeout(() => this.business && this.business.placeStall(), 1200);
     } catch (e) {
       console.error(e);
       const webgl = /WebGL|context/i.test(String(e && e.message));
@@ -1174,8 +1175,8 @@ export function parkedSpots(cx, cz) {
       const r2 = hash01(cx, cz, 950 + i);
       const axis = r < 0.5 ? 'v' : 'h';
       const k = axis === 'v' ? cx : cz;
-      const at = lineCoord(k);
       const s = 20 + r2 * 88;
+      const at = roadPos(axis, k, axis === 'v' ? z0 + s : x0 + s);
       const rd = roadAt(axis === 'v' ? at + 1 : x0 + s, axis === 'v' ? z0 + s : at + 1);
       if (!rd || rd.kind !== 'road') continue;
       const off = rd.w / 2 - 1.3;

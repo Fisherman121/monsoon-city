@@ -4,7 +4,7 @@
 // each player (not synced), like traffic.
 import * as THREE from 'three';
 import {
-  CHUNK, NCH, HALF, chunkOf, chunkMin, chunkInfo, genChunk, groundHeight, roadAt, buildingsNear, lineHasRoad, lineCoord, rng,
+  CHUNK, NCH, HALF, chunkOf, chunkMin, chunkInfo, genChunk, groundHeight, roadAt, buildingsNear, lineHasRoad, lineCoord, roadPos, rng,
 } from '../../shared/world.js';
 import { makePerson, animatePerson, SKIN_TONES, HAIR } from './models.js';
 import { Builder } from './geom.js';
@@ -292,7 +292,7 @@ export class CityLife {
     if (animalCap && ['old', 'village', 'market'].includes(t) && r() < 0.3) {
       // cows like to stand in the road
       let s = null;
-      if (r() < 0.6 && lineHasRoad('v', cx, cz)) s = { x: lineCoord(cx) + (r() < 0.5 ? -2 : 2), z: z0 + 30 + r() * 68 };
+      if (r() < 0.6 && lineHasRoad('v', cx, cz)) { const zz = z0 + 30 + r() * 68; s = { x: roadPos('v', cx, zz) + (r() < 0.5 ? -2 : 2), z: zz }; }
       else s = this.freeSpot(r, x0, z0, 2);
       if (s && groundHeight(s.x, s.z) > 0.6) {
         const mesh = makeCow(['#e8e2d4', '#cfc6b8', '#8d7b68', '#f2efe8'][Math.floor(r() * 4)]);

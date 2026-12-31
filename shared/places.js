@@ -1,7 +1,7 @@
 // Fixed points of interest: hidden shells, viewpoints, races, rooftop runs,
 // the relief camp, the offshore island. Built from the world seed.
 import {
-  NCH, CHUNK, HALF, genChunk, chunkInfo, chunkMin, terrainHeight, coastX, lineCoord, lineHasRoad, LANDMARKS,
+  NCH, CHUNK, HALF, genChunk, chunkInfo, chunkMin, terrainHeight, coastX, lineCoord, lineHasRoad, LANDMARKS, junctionPoint,
   creekZ, creekWidth, rng, SEED, roadAt, STATIONS, DISTRICTS, chunkOf, ISLAND, islandHeight, buildingsNear,
 } from './world.js';
 
@@ -138,7 +138,7 @@ export const TALLEST = VIEWPOINTS.find((v) => v.id === 'tower');
 // ------------------------------------------------------------------ races
 // Routes through road junctions (k indices), checkpoints at junction centres.
 function junction(kx, kz) {
-  return { x: lineCoord(kx), z: lineCoord(kz) };
+  return junctionPoint(kx, kz);
 }
 export const RACES = [
   { id: 'loop', name: 'Rail Loop Sprint', pts: [[15, 30], [15, 24], [15, 18], [18, 12], [24, 9], [27, 6], [30, 9], [33, 15], [36, 21]] },

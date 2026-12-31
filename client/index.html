@@ -49,6 +49,7 @@
       <div id="whatsnew" class="sheet hidden">
         <div class="sheet-card">
           <div class="sheet-head"><span>New in the city</span><button class="x" id="newclose" type="button" aria-label="Close">&times;</button></div>
+          <li><b>Fights.</b> Punch other players up close or shoot them from range (click, X, or the Hit button). Knocked down, you get back up nearby with 5 seconds of protection. Hitting someone ends your own protection.</li>
           <li><b>A fresh coat of paint.</b> Softer sunlight with real shadows, calmer district colours, haze in the distance and rounder people with faces. The Low setting keeps phones smooth.</li>
           <ul class="newlist">
           <li><b>Streets that wander.</b> Roads now bend through the city, shopfronts follow the curve, and old-town lanes meet in small paved chowks. Every market has a way out to the street.</li>
@@ -91,6 +92,7 @@
                 <li><kbd>Space</kbd> jump, or drift when driving</li>
                 <li><kbd>E</kbd> get in, get out, use</li>
                 <li><kbd>H</kbd> horn &nbsp; <kbd>G</kbd> wave</li>
+                <li><kbd>Click</kbd> or <kbd>X</kbd> punch a player up close, shoot from further away</li>
                 <li><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd> wave, namaste, dance, sit</li>
                 <li><kbd>M</kbd> map &nbsp; <kbd>P</kbd> phone</li>
                 <li><kbd>T</kbd> chat &nbsp; <kbd>C</kbd> camera</li>
@@ -116,7 +118,9 @@
     </div>
 
     <!-- HUD -->
+    <div id="hurt" aria-hidden="true"></div>
     <div id="hud" class="hidden">
+      <div id="hp" class="hidden"><div class="hp-bar"><i></i></div><span></span></div>
       <div id="topleft">
         <div id="place">Monsoon City</div>
         <div id="clock"><span id="time">9:00 AM</span> · <span id="weather">Clear</span></div>
@@ -154,6 +158,7 @@
         <button data-act="enter" class="tb t-enter" id="tb-enter"></button>
         <button data-act="sprint" class="tb t-sprint" id="tb-sprint"></button>
         <button data-act="horn" class="tb t-horn" id="tb-horn"></button>
+        <button data-act="attack" class="tb t-attack" id="tb-attack"></button>
       </div>
       <div id="tbtns-top">
         <button data-act="phone" class="tb mini" id="tb-phone"></button>

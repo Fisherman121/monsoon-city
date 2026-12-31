@@ -159,6 +159,21 @@ export class Sound {
         this.tone(988, 0.08, 'square', 0.07);
         this.tone(1319, 0.18, 'square', 0.07, 0, 0.07);
         break;
+      case 'punch':
+        this.burst(260, 0.09, 0.45 * amt);
+        this.tone(90, 0.1, 'triangle', 0.25 * amt, 50);
+        break;
+      case 'shot':
+        this.burst(1800, 0.12, 0.5 * amt);
+        this.tone(160, 0.14, 'square', 0.12 * amt, 50);
+        break;
+      case 'hit':
+        this.burst(400, 0.1, 0.35);
+        this.tone(220, 0.12, 'sawtooth', 0.08, 120);
+        break;
+      case 'down':
+        this.tone(330, 0.5, 'triangle', 0.12, 110);
+        break;
       case 'door':
         this.burst(900, 0.08, 0.25);
         this.tone(140, 0.08, 'triangle', 0.15);

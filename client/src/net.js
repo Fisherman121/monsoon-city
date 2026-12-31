@@ -200,6 +200,7 @@ export class Net {
     const r = {
       id: p.id, name: cleanName(p.name), color: p.color, lvl: p.lvl, mesh, tag, tagTex, buf: [], x: p.x || 0, y: p.y || 0, z: p.z || 0, yaw: 0,
       veh: '', vehMesh: null, speed: 0, anim: 'idle', on: '', seat: 0, emoteT: 0, flags: 0,
+      invUntil: performance.now() + (p.inv || 0), attackT: 0, attackPose: '',
     };
     this.players.set(p.id, r);
     return r;
@@ -252,7 +253,8 @@ export class Net {
         anim = 6;
       } else {
         const w = g.walker;
-        anim = Math.max(0, ANIMS.indexOf(g.emoteT > 0 ? g.emoteKind || 'wave' : w.pose));
+        const cp = g.combat && g.combat.pose();
+        anim = Math.max(0, ANIMS.indexOf(cp || (g.emoteT > 0 ? g.emoteKind || 'wave' : w.pose)));
         sp = w.speed;
       }
       this.send({ t: 's', p: [Math.round(f.x * 10), Math.round(f.y * 10), Math.round(f.z * 10), Math.round(yaw * 100), veh, Math.round(sp * 10), anim] });
@@ -335,7 +337,9 @@ export class Net {
       p.mesh.position.set(p.x, p.y, p.z);
       p.mesh.rotation.set(0, p.yaw, 0);
       if (p.emoteT > 0) p.emoteT -= dt;
-      animatePerson(p.mesh, p.emoteT > 0 ? 'wave' : p.anim, p.speed, dt);
+      if (p.attackT > 0) p.attackT -= dt;
+      const pose = p.anim === 'down' ? 'down' : p.attackT > 0 ? p.attackPose : p.emoteT > 0 ? 'wave' : p.anim;
+      animatePerson(p.mesh, pose, p.speed, dt);
     }
     const flagLift = p.flags ? 0.4 : 0;
     p.tag.position.set(p.x, p.y + (p.vehMesh ? 3.0 : 2.6) + flagLift, p.z);

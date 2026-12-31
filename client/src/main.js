@@ -41,6 +41,7 @@ import { Business } from './business.js';
 import { LampLight } from './lamplight.js';
 import { Chase } from './chase.js';
 import { KiteFly } from './kitefly.js';
+import { Combat } from './combat.js';
 import { setButton } from './icons.js';
 import { startTitleScene } from './titlescene.js';
 
@@ -82,7 +83,7 @@ class Game {
     this.canvas = $('game');
     this.input = new Input(this.canvas, $('touch'));
     if (this.input.touch) document.body.classList.add('touch');
-    for (const [id, icon, label] of [['tb-jump', 'jump', 'Jump'], ['tb-enter', 'enter', 'Get in'], ['tb-sprint', 'run', 'Run'], ['tb-horn', 'horn', 'Horn'], ['tb-phone', 'phone', 'Phone'], ['tb-chat', 'chat', 'Chat'], ['tb-wave', 'wave', 'Emote'], ['tb-cam', 'cam', 'View']]) setButton($(id), icon, label);
+    for (const [id, icon, label] of [['tb-jump', 'jump', 'Jump'], ['tb-enter', 'enter', 'Get in'], ['tb-sprint', 'run', 'Run'], ['tb-horn', 'horn', 'Horn'], ['tb-attack', 'fist', 'Hit'], ['tb-phone', 'phone', 'Phone'], ['tb-chat', 'chat', 'Chat'], ['tb-wave', 'wave', 'Emote'], ['tb-cam', 'cam', 'View']]) setButton($(id), icon, label);
     // emote picker under the top buttons
     const EMOTES = { wave: ['wave', 'Wave'], namaste: ['namaste', 'Namaste'], dance: ['dance', 'Dance'], sitg: ['sit', 'Sit'] };
     for (const b of document.querySelectorAll('#emotes [data-emote]')) {
@@ -278,6 +279,7 @@ class Game {
     this.walker = new Walker(start.x, groundHeight(start.x, start.z), start.z);
     this.cam.yaw = start.yaw || 0;
     this.focus = this.walker.pos;
+    this.combat = new Combat(this);
     this.driving = null; // vehicle entity
     this.riding = null; // passenger of a remote player / train
 
@@ -696,6 +698,9 @@ class Game {
         if (act.jump || act.enter) this.life.swing();
         w.update(dt, { move: { x: 0, y: 0 }, act: {}, sprint: false }, this.cam.yaw, water, this.walkObstacles());
         w.yaw = cr.yaw;
+      } else if (this.combat.down) {
+        // knocked down: lie still until you get back up
+        w.update(dt, { move: { x: 0, y: 0 }, act: {}, sprint: false }, this.cam.yaw, water, this.walkObstacles());
       } else w.update(dt, inp, this.cam.yaw, water, this.walkObstacles());
       this.person.position.set(w.pos.x, w.pos.y, w.pos.z);
       this.person.rotation.y = w.yaw;
@@ -707,7 +712,7 @@ class Game {
       }
       // moving ends a dance or getting up from the ground
       if (this.emoteT > 0 && this.emoteKind !== 'wave' && (w.speed > 0.6 || w.mode !== 'walk' || this.input.jumpHeld)) this.emoteT = 0;
-      animatePerson(this.person, this.emoteT > 0 ? this.emoteKind : w.pose, w.speed, dt);
+      animatePerson(this.person, this.combat.pose() || (this.emoteT > 0 ? this.emoteKind : w.pose), w.speed, dt);
       if (this.emoteT > 0) this.emoteT -= dt;
       // footsteps, splashier on wet ground
       if (w.onGround && w.mode === 'walk' && w.speed > 0.8) {
@@ -813,6 +818,7 @@ class Game {
     this.traffic.update(dt, t, weather);
     this.life.update(dt, t, weather);
     this.stories.update(dt);
+    this.combat.update(dt, act, !menuOpen && !this.driving && !this.riding && !this.life.batting && !(this.kitefly && this.kitefly.active));
     this.net.update(dt, t);
     this.activities.update(dt, t, weather);
     this.football.update(dt);

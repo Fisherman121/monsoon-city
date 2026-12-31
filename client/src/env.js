@@ -22,6 +22,26 @@ export class Environment {
     this.sun.position.set(100, 200, 50);
     scene.add(this.sun);
     scene.add(this.sun.target);
+    // sun shadows round the player on medium and high quality
+    this.shadowR = quality.shadows >= 2048 ? 75 : 50;
+    if (quality.shadows) {
+      const sc = this.sun.shadow;
+      this.sun.castShadow = true;
+      sc.mapSize.set(quality.shadows, quality.shadows);
+      sc.camera.left = -this.shadowR;
+      sc.camera.right = this.shadowR;
+      sc.camera.top = this.shadowR;
+      sc.camera.bottom = -this.shadowR;
+      sc.camera.near = 20;
+      sc.camera.far = 700;
+      sc.bias = -0.0004;
+      sc.normalBias = 0.35;
+      sc.radius = 2.5;
+      sc.camera.updateProjectionMatrix();
+    }
+    this.lr = new THREE.Vector3();
+    this.lu = new THREE.Vector3();
+    this.lc = new THREE.Vector3();
     this.fog = new THREE.Fog('#cfe6f5', 150, quality.far * 128 + 60);
     scene.fog = this.fog;
 
@@ -196,15 +216,27 @@ export class Environment {
     this.skyMat.uniforms.sunDir.value.copy(sd);
     const moonDir = sd.clone().multiplyScalar(-1);
     const lightDir = sh > -0.05 ? sd : moonDir;
-    this.sun.position.copy(camPos).addScaledVector(lightDir, 300);
-    this.sun.target.position.copy(camPos);
-    const sunI = dayK * (1 - w.cloud * 0.6) * 1.6 + (1 - dayK) * 0.18;
+    // keep the shadow box on whole shadow-map texels so edges don't shimmer
+    // as you move
+    const ld = lightDir.y < 0.12 ? this.lc.copy(lightDir).setY(0.12).normalize() : lightDir;
+    this.lr.set(0, 1, 0).cross(ld).normalize();
+    this.lu.copy(ld).cross(this.lr);
+    const tex = (this.shadowR * 2) / (this.quality.shadows || 1024);
+    const a = Math.round(camPos.dot(this.lr) / tex) * tex;
+    const b = Math.round(camPos.dot(this.lu) / tex) * tex;
+    const c = camPos.dot(ld);
+    this.sun.target.position.set(0, 0, 0).addScaledVector(this.lr, a).addScaledVector(this.lu, b).addScaledVector(ld, c);
+    this.sun.position.copy(this.sun.target.position).addScaledVector(ld, 300);
+    const clear = 1 - w.cloud * 0.7;
+    const sunI = dayK * clear * 2.9 + (1 - dayK) * 0.22;
     this.sun.intensity = sunI + fl * 2;
-    this.sun.color.set(sh > -0.05 ? '#fff1d6' : '#9fb4ff').lerp(new THREE.Color('#ffb070'), duskK * 0.7);
+    // warm sun, cool sky: shadows read blue, light reads gold
+    this.sun.color.set(sh > -0.05 ? '#ffe9c7' : '#9fb4ff').lerp(new THREE.Color('#ff9f5a'), duskK * 0.75);
+    if (this.quality.shadows) this.sun.shadow.intensity = THREE.MathUtils.clamp(dayK * clear * 1.15, 0, 0.85);
     // nights stay readable: moonlight from above, warm street-lamp bounce from below
-    this.hemi.intensity = 0.62 + dayK * 0.38 * (1 - w.cloud * 0.25) + fl * 1.5;
-    this.hemi.color.copy(hor).lerp(new THREE.Color('#ffffff'), 0.3 + 0.25 * (1 - dayK));
-    this.hemi.groundColor.set('#5c5a48').lerp(new THREE.Color('#8a6a45'), 1 - dayK).multiplyScalar(0.55 + dayK * 0.45);
+    this.hemi.intensity = 0.7 + dayK * (0.55 - w.cloud * 0.05) + fl * 1.5;
+    this.hemi.color.copy(top).lerp(hor, 0.45).lerp(new THREE.Color('#ffffff'), 0.2 + 0.25 * (1 - dayK));
+    this.hemi.groundColor.set('#6e6450').lerp(new THREE.Color('#8a6a45'), 1 - dayK).multiplyScalar(0.55 + dayK * 0.45);
 
     // fog closes in with rain
     this.fog.color.copy(hor);
@@ -213,7 +245,7 @@ export class Environment {
     const mist = THREE.MathUtils.smoothstep(phase, 0.2, 0.25) * (1 - THREE.MathUtils.smoothstep(phase, 0.29, 0.34)) * (1 - w.rain) * 0.72;
     this.mist = mist;
     this.fog.far = far * (1 - w.rain * 0.45) * (1 - mist) + 40;
-    this.fog.near = this.fog.far * (0.42 - w.rain * 0.3) * (1 - mist * 0.8);
+    this.fog.near = this.fog.far * (0.3 - w.rain * 0.2) * (1 - mist * 0.8);
     if (mist > 0.01) this.fog.color.lerp(this.tmpMist || (this.tmpMist = new THREE.Color('#e9e4d8')), mist * 0.8);
     this.sky.position.copy(camPos);
 

@@ -517,12 +517,14 @@ export function groundHeight(x, z) {
 
 // ---------------------------------------------------------------------- buildings
 
+// Lime-washed, sun-faded colours of an old coastal city: each district keeps
+// to one family of hues so a street reads as one place, not a paint chart.
 const PALETTES = {
-  old: ['#e9a23b', '#3fb6a8', '#e66b7d', '#f2d15c', '#8fcf6a', '#6aa8e0', '#d97a4a', '#b98ad9', '#f0eadb', '#4fc3c9'],
-  res: ['#efe6d2', '#e8dccb', '#f3efe6', '#d9e4e1', '#f0d9c4', '#e3e8d0', '#ddd3e6', '#f2e3b3'],
-  cbd: ['#9fb3c2', '#7f93a6', '#b7c4cf', '#6d8194', '#c9d3db', '#8aa6b3'],
-  market: ['#e0763c', '#3a9e8f', '#d9b23a', '#c2525e', '#4d7fbf', '#e9e1cf'],
-  village: ['#5aa3c7', '#e5d07a', '#e07a5f', '#81b29a', '#f2cc8f', '#c8b6e2'],
+  old: ['#d9b27c', '#9fc3bc', '#d69a8b', '#e8d4a2', '#b9c79c', '#a8bed3', '#c98f66', '#c9b6cc', '#ece3d1', '#93b8b2'],
+  res: ['#efe7d7', '#e7dccb', '#f2eee6', '#d8e1dc', '#eedac8', '#e2e5d1', '#ded7e0', '#eee1bd'],
+  cbd: ['#9fb1bf', '#8597a8', '#b7c3cd', '#7a8b9b', '#c8d1d8', '#93aab4'],
+  market: ['#d48c5e', '#80afa3', '#d8b96a', '#c58180', '#8aa4c2', '#e7ddca'],
+  village: ['#89b4c8', '#e2cf92', '#d8917a', '#9fbba8', '#ebd2a4', '#c9bdd8'],
   docks: ['#8b8f94', '#a48d6e', '#6f7f8c', '#9aa38f'],
   industrial: ['#9a8f82', '#7f8a87', '#b0a593', '#86796b'],
   hills: ['#f1e9da', '#e6d3b3', '#dfe8dc', '#f4e1d2'],

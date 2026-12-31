@@ -55,11 +55,24 @@ function pickQuality(choice) {
   if (q === 'auto') q = touch ? (mem >= 6 && cores >= 8 ? 'medium' : 'low') : 'high';
   const dpr = window.devicePixelRatio || 1;
   const P = {
-    low: { name: 'low', near: 2, far: 4, groundTex: 128, terrainSeg: 12, maxPR: Math.min(dpr, 1), minPR: 0.55, rainDrops: 1400, aniso: 1, aa: false, traffic: 13, peds: 14 },
-    medium: { name: 'medium', near: 3, far: 5, groundTex: 256, terrainSeg: 16, maxPR: Math.min(dpr, 1.35), minPR: 0.65, rainDrops: 2600, aniso: 2, aa: false, traffic: 20, peds: 24 },
-    high: { name: 'high', near: 3, far: 7, groundTex: 256, terrainSeg: 20, maxPR: Math.min(dpr, 2), minPR: 0.75, rainDrops: 4500, aniso: 4, aa: true, traffic: 30, peds: 38 },
+    low: { name: 'low', near: 2, far: 4, groundTex: 128, terrainSeg: 12, maxPR: Math.min(dpr, 1), minPR: 0.55, rainDrops: 1400, aniso: 1, aa: false, traffic: 13, peds: 14, shadows: 0 },
+    medium: { name: 'medium', near: 3, far: 5, groundTex: 256, terrainSeg: 16, maxPR: Math.min(dpr, 1.35), minPR: 0.65, rainDrops: 2600, aniso: 2, aa: false, traffic: 20, peds: 24, shadows: 1024 },
+    high: { name: 'high', near: 3, far: 7, groundTex: 256, terrainSeg: 20, maxPR: Math.min(dpr, 2), minPR: 0.75, rainDrops: 4500, aniso: 4, aa: true, traffic: 30, peds: 38, shadows: 2048 },
   };
   return P[q];
+}
+
+// Solid, lit meshes cast sun shadows; glows, glass-like effects, water,
+// sky and the ground itself don't.
+function tagShadows(root) {
+  root.traverse((o) => {
+    if (!o.isMesh || o.userData.shadowTagged) return;
+    o.userData.shadowTagged = true;
+    const m = Array.isArray(o.material) ? o.material[0] : o.material;
+    const solid = m && !m.transparent && !m.isMeshBasicMaterial && !m.isShaderMaterial && !m.isPointsMaterial;
+    o.castShadow = solid && !o.userData.noCast;
+    o.receiveShadow = !!(m && (m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshStandardMaterial)) && !o.userData.noReceive;
+  });
 }
 
 // ------------------------------------------------------------------ game
@@ -206,6 +219,16 @@ class Game {
     this.renderer.setPixelRatio(this.pr);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    // filmic tone mapping keeps bright sun and lamp-lit nights from
+    // clipping to flat colour
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.0;
+    if (q.shadows) {
+      this.renderer.shadowMap.enabled = true;
+      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      this.renderer.shadowMap.autoUpdate = false;
+      this.renderer.shadowMap.needsUpdate = true;
+    }
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.3, q.far * 128 + 2600);
     window.addEventListener('resize', () => this.resize());
@@ -840,6 +863,18 @@ class Game {
     ui.update(nowP, f, weather, t);
     ui.speedo(ent ? ent.veh : null);
     this.sound.update(dt, weather, this.env.flash);
+    // open the exposure up at night, the way eyes adjust, so streets stay readable
+    this.renderer.toneMappingExposure = 1 + this.env.night * 0.45;
+    if (this.quality.shadows) {
+      // tag what casts sun shadows now and then (new cars, people, chunks)
+      if (!this.castT || nowP - this.castT > 1000) {
+        this.castT = nowP;
+        tagShadows(this.scene);
+      }
+      // medium quality redraws the shadow map every other frame
+      this.shadowFrame = (this.shadowFrame || 0) + 1;
+      if (this.quality.name === 'high' || this.shadowFrame % 2 === 0) this.renderer.shadowMap.needsUpdate = true;
+    }
     this.renderer.render(this.scene, this.camera);
     if (this.photoReq) {
       this.photoReq = false;

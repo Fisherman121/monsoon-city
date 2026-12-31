@@ -667,8 +667,9 @@ function buildingDetail(B, b) {
         // a metal shutter with a few ridges, and a door frame around it
         const sw = Math.min(s.len - 1, 6);
         P.box(s.x, b.ground, s.z, sw + 0.5, 2.85, 0.12, shade(b.color, 0.8), { rot: along });
-        P.box(s.x + s.nx * 0.05, b.ground, s.z + s.nz * 0.05, sw, 2.6, 0.12, '#9aa0a5', { rot: along });
-        for (let k = 1; k < 5; k++) P.box(s.x + s.nx * 0.1, b.ground + k * 0.52, s.z + s.nz * 0.1, sw, 0.05, 0.06, '#7c8287', { rot: along });
+        const sc = r.pick(['#9aa0a5', '#8fa39b', '#a39b88', '#8d9cae', '#a7a29a']);
+        P.box(s.x + s.nx * 0.05, b.ground, s.z + s.nz * 0.05, sw, 2.6, 0.12, sc, { rot: along, noAO: true });
+        for (let k = 1; k < 5; k++) P.box(s.x + s.nx * 0.1, b.ground + k * 0.52, s.z + s.nz * 0.1, sw, 0.05, 0.06, shade(sc, 0.8), { rot: along });
       }
       if (b.tiled) {
         P.gable(b.x, b.top, b.z, b.w + 0.6, b.d + 0.6, 2.2, '#b5532f', b.w > b.d ? 0 : Math.PI / 2, shade(b.color, 0.9));
@@ -910,17 +911,28 @@ function treeModel(P, t) {
   }
   if (t.type === 'banyan') {
     P.cyl(t.x, t.y, t.z, 0.9 * s, 4 * s, '#6b5a48', 7, 0.7 * s);
-    for (let i = 0; i < 4; i++) {
-      const a = i * 1.7 + seed;
-      P.blob(t.x + Math.cos(a) * 3 * s, t.y + 5.5 * s, t.z + Math.sin(a) * 3 * s, 4.2 * s, 2.6 * s, 4.2 * s, '#3f6e2f', seed + i);
-      P.box(t.x + Math.cos(a) * 4 * s, t.y, t.z + Math.sin(a) * 4 * s, 0.12, 5 * s, 0.12, '#7a6650');
+    // a wide, lumpy crown of many clumps, lighter where the sky reaches
+    for (let i = 0; i < 7; i++) {
+      const a = i * 0.9 + seed;
+      const rr = (i % 2 ? 4.2 : 2.6) * s;
+      P.blob(t.x + Math.cos(a) * rr, t.y + (5.2 + (i % 3) * 0.5) * s, t.z + Math.sin(a) * rr, 2.8 * s, 1.9 * s, 2.8 * s, i % 3 ? '#3f6e2f' : '#4a7a35', seed + i);
+      if (i < 5) P.box(t.x + Math.cos(a) * 4 * s, t.y, t.z + Math.sin(a) * 4 * s, 0.12, 5 * s, 0.12, '#7a6650');
     }
+    P.blob(t.x, t.y + 7 * s, t.z, 3.2 * s, 1.6 * s, 3.2 * s, '#5b8a3f', seed + 9);
     return;
   }
   P.cyl(t.x, t.y, t.z, 0.3 * s, 2.8 * s, '#6e5641', 6, 0.22 * s);
-  const col = t.type === 'gulmohar' ? (seed % 3 ? '#d9542c' : '#e8743a') : seed % 2 ? '#4b8236' : '#5a9140';
-  P.blob(t.x, t.y + 3.9 * s, t.z, 2.8 * s, 2.0 * s, 2.8 * s, col, seed);
-  if (t.type === 'gulmohar') P.blob(t.x + 1.2 * s, t.y + 3.6 * s, t.z - 0.8 * s, 1.6 * s, 1.2 * s, 1.6 * s, '#4f8a37', seed + 2);
+  // a crown of overlapping clumps reads as a tree; one big ball reads as a sweet
+  const gul = t.type === 'gulmohar';
+  const dark = gul ? '#4f8a37' : seed % 2 ? '#4b8236' : '#55893c';
+  const lit = gul ? (seed % 3 ? '#d9542c' : '#e8743a') : seed % 2 ? '#629a45' : '#6aa04a';
+  const a0 = (seed % 10) * 0.6;
+  P.blob(t.x, t.y + 3.7 * s, t.z, 2.3 * s, 1.7 * s, 2.3 * s, dark, seed);
+  for (let i = 0; i < 3; i++) {
+    const a = a0 + i * 2.1;
+    P.blob(t.x + Math.cos(a) * 1.4 * s, t.y + (3.6 + i * 0.25) * s, t.z + Math.sin(a) * 1.4 * s, 1.6 * s, 1.3 * s, 1.6 * s, i === 1 ? lit : dark, seed + i + 1);
+  }
+  P.blob(t.x + 0.3 * s, t.y + 4.8 * s, t.z - 0.2 * s, 1.6 * s, 1.1 * s, 1.6 * s, lit, seed + 7);
 }
 
 // ---------------------------------------------------------------- props

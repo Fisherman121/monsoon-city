@@ -25,6 +25,8 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #0d101a; color: var(--ink); font-family: var(--body); -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; touch-action: none; }
 canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+/* a soft darkening toward the corners pulls the eye to the middle of the view; costs nothing on the GPU */
+#vignette { position: fixed; inset: 0; pointer-events: none; z-index: 1; background: radial-gradient(ellipse 80% 75% at 50% 48%, rgba(0,0,0,0) 58%, rgba(20,14,8,0.28) 100%); }
 .hidden { display: none !important; }
 .small { font-size: 12px; color: var(--muted); }
 button { font-family: inherit; cursor: pointer; color: inherit; }

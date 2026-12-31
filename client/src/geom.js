@@ -13,6 +13,11 @@ export class Builder {
     this.col = [];
     this.uv = withUV ? [] : null;
     this.idx = [];
+    // ground level under the box being built, for soft contact shading at
+    // the foot of walls (-1000: none)
+    this.ao = [];
+    this.aoBase = -1000;
+    this.anyAO = false;
   }
 
   get count() {
@@ -40,6 +45,7 @@ export class Builder {
       this.pos.push(p[0], p[1], p[2]);
       this.nor.push(nx, ny, nz);
       this.col.push(col.r, col.g, col.b);
+      this.ao.push(this.aoBase);
     }
     if (this.uv) {
       if (uvs) this.uv.push(...uvs);
@@ -62,6 +68,7 @@ export class Builder {
       this.pos.push(p[0], p[1], p[2]);
       this.nor.push(nx, ny, nz);
       this.col.push(col.r, col.g, col.b);
+      this.ao.push(this.aoBase);
     }
     if (this.uv) this.uv.push(0.02, 0.02, 0.02, 0.02, 0.02, 0.02);
     this.idx.push(i, i + 1, i + 2);
@@ -85,6 +92,12 @@ export class Builder {
       const v0 = u.v0 || 0, v1 = v0 + h / u.floor;
       return [a, v0, b, v0, b, v1, a, v1];
     };
+    // walls taller than a person get darker toward their foot
+    const prevAO = this.aoBase;
+    if (h >= 2.2 && w >= 1.2 && d >= 1.2 && !opts.noAO) {
+      this.aoBase = cy;
+      this.anyAO = true;
+    }
     // front (+z), right (+x), back (-z), left (-x)
     if (opts.faces !== 'top') {
       this.quad(c[3], c[2], c[6], c[7], side, fuv(w));
@@ -94,6 +107,7 @@ export class Builder {
     }
     if (opts.top !== false) this.quad(c[7], c[6], c[5], c[4], top);
     if (opts.bottom) this.quad(c[0], c[1], c[2], c[3], side);
+    this.aoBase = prevAO;
   }
 
   // Gabled roof along x (ridge along x axis), sitting on y.
@@ -141,6 +155,34 @@ export class Builder {
       const q0 = [cx + Math.cos(a0) * rTop, cy + h, cz + Math.sin(a0) * rTop];
       this.quad(p1, p0, q0, q1, top);
       if (caps && rTop > 0.001) this.tri([cx, cy + h, cz], q1, q0, top);
+    }
+  }
+
+  // An eight-sided, tapering prism: a box with its vertical edges cut off.
+  // Reads as rounded under flat shading at a fraction of a cylinder's cost.
+  // Bottom w0 x d0 at y = cy, top w1 x d1 at cy + h; (ox, oz) shifts the top.
+  octo(cx, cy, cz, w0, d0, w1, d1, h, color, opts = {}) {
+    const cut = opts.cut ?? 0.3;
+    const ring = (w, d, y, ox, oz) => {
+      const hw = w / 2, hd = d / 2, c = Math.min(w, d) * cut;
+      return [
+        [-hw + c, -hd], [hw - c, -hd], [hw, -hd + c], [hw, hd - c],
+        [hw - c, hd], [-hw + c, hd], [-hw, hd - c], [-hw, -hd + c],
+      ].map(([x, z]) => [cx + ox + x, y, cz + oz + z]);
+    };
+    const B = ring(w0, d0, cy, 0, 0);
+    const T = ring(w1, d1, cy + h, opts.ox || 0, opts.oz || 0);
+    for (let i = 0; i < 8; i++) {
+      const j = (i + 1) % 8;
+      this.quad(B[j], B[i], T[i], T[j], color);
+    }
+    if (opts.top !== false) {
+      const C = [cx + (opts.ox || 0), cy + h, cz + (opts.oz || 0)];
+      for (let i = 0; i < 8; i++) this.tri(C, T[(i + 1) % 8], T[i], opts.topColor || color);
+    }
+    if (opts.bottom) {
+      const C = [cx, cy, cz];
+      for (let i = 0; i < 8; i++) this.tri(C, B[i], B[(i + 1) % 8], color);
     }
   }
 
@@ -192,9 +234,29 @@ export class Builder {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     if (this.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    if (this.ao.length === this.count) g.setAttribute('aoBase', new THREE.Float32BufferAttribute(this.ao, 1));
     const n = this.count;
     g.setIndex(n > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
     g.computeBoundingSphere();
     return g;
   }
+}
+
+// Soft contact shading: darkens walls in the last couple of metres above
+// the ground they stand on (the Builder's aoBase attribute). Meshes built
+// without it are left as they are.
+export function withContactShade(material, strength = 0.38) {
+  const prev = material.onBeforeCompile;
+  material.onBeforeCompile = (sh, renderer) => {
+    if (prev) prev(sh, renderer);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aoBase;\nvarying float vAoH;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAoH = (modelMatrix * vec4(transformed, 1.0)).y - aoBase;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vAoH;')
+      .replace('#include <emissivemap_fragment>', 'diffuseColor.rgb *= mix(' + (1 - strength).toFixed(2) + ', 1.0, smoothstep(0.0, 2.6, vAoH));\n#include <emissivemap_fragment>');
+  };
+  const key = material.customProgramCacheKey ? material.customProgramCacheKey.bind(material) : () => '';
+  material.customProgramCacheKey = () => key() + '|ao';
+  return material;
 }

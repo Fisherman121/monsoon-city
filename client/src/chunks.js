@@ -3,7 +3,7 @@
 // skyline is still there on the horizon.
 
 import * as THREE from 'three';
-import { Builder } from './geom.js';
+import { Builder, withContactShade } from './geom.js';
 import {
   CHUNK, NCH, HALF, chunkMin, chunkInfo, genChunk, terrainHeight, lineHasRoad, lineWidth, lineCoord, roadPos, segStart,
   coastX, creekZ, creekWidth, deckHeight, isRailLine, COAST_ROAD_OFFSET, COAST_ROAD_W, STATIONS, chunkOf, rng,
@@ -46,9 +46,9 @@ export class ChunkManager {
     const signs = makeSigns();
     this.mats = {
       ground: null,
-      plain: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
-      facade: facadeMaterial(facade),
-      glass: new THREE.MeshLambertMaterial({ vertexColors: true, map: glass.map, emissiveMap: glass.emissive, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0 }),
+      plain: withContactShade(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })),
+      facade: withContactShade(facadeMaterial(facade)),
+      glass: withContactShade(new THREE.MeshLambertMaterial({ vertexColors: true, map: glass.map, emissiveMap: glass.emissive, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0 }), 0.3),
       signs: new THREE.MeshLambertMaterial({ map: signs.map, emissiveMap: signs.emissive, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0.15 }),
       glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
       far: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
@@ -163,6 +163,7 @@ export class ChunkManager {
     g.computeVertexNormals();
     const m = new THREE.Mesh(g, material);
     m.position.set(x0 + CHUNK / 2, 0, z0 + CHUNK / 2);
+    m.userData.noCast = true;
     return m;
   }
 
@@ -248,6 +249,20 @@ export class ChunkManager {
       g.stroke();
     }
 
+    // soft contact shade on the ground round every building's foot
+    {
+      const data = genChunk(cx, cz);
+      for (const [pad, a] of [[2.4, 0.05], [1.4, 0.07], [0.6, 0.1]]) {
+        g.fillStyle = `rgba(30,24,16,${a})`;
+        for (const b of data.buildings) g.fillRect(X(b.x - b.w / 2 - pad), Z(b.z - b.d / 2 - pad), (b.w + pad * 2) * k, (b.d + pad * 2) * k);
+      }
+      for (const t of data.trees) {
+        g.fillStyle = 'rgba(30,40,16,0.12)';
+        g.beginPath();
+        g.arc(X(t.x), Z(t.z), 2.2 * (t.s || 1) * k, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
     // paved chowks where old-town lanes meet
     for (const pl of genChunk(cx, cz).plazas || []) {
       g.fillStyle = '#b8ab95';
@@ -544,6 +559,8 @@ export class ChunkManager {
     const geo = b.build();
     if (geo) {
       const m = new THREE.Mesh(geo, this.mats.far);
+      m.userData.noCast = true;
+      m.userData.noReceive = true;
       m.matrixAutoUpdate = false;
       group.add(m);
     }

@@ -60,6 +60,14 @@ function hatPart(b, n, c) {
   }
 }
 
+function shadeHex(hex, k) {
+  return '#' + new THREE.Color(hex).multiplyScalar(k).getHexString();
+}
+// a rounded shoe with the toe out front
+function shoe(b, x, y) {
+  b.octo(x, y, 0.045, 0.13, 0.27, 0.12, 0.22, 0.11, '#2b2521', { oz: -0.02, bottom: true, cut: 0.4 });
+}
+
 export function makePerson(opts = {}) {
   const skin = opts.skin || SKIN_TONES[0];
   const shirt = opts.shirt || '#2e86de';
@@ -73,17 +81,30 @@ export function makePerson(opts = {}) {
   const still = !!opts.still;
   body.add(personPart(`b${skin}${shirt}${pants}${hairC}${still ? 's' : ''}`, (b) => {
     if (still) {
-      for (const x of [-0.12, 0.12]) {
-        b.box(x, 0.04, 0, 0.17, 0.86, 0.17, pants);
-        b.box(x, -0.03, 0.05, 0.18, 0.1, 0.28, '#222');
+      for (const x of [-0.11, 0.11]) {
+        b.octo(x, 0.06, 0, 0.13, 0.14, 0.18, 0.19, 0.84, pants);
+        shoe(b, x, -0.02);
       }
     }
-    b.box(0, 0.84, 0, 0.42, 0.22, 0.26, pants);
-    b.box(0, 1.05, 0, 0.5, 0.62, 0.28, shirt);
-    b.box(0, 1.67, 0, 0.12, 0.05, 0.12, skin);
-    b.box(0, 1.7, 0, 0.3, 0.32, 0.3, skin);
-    b.box(0, 1.94, -0.01, 0.32, 0.12, 0.32, hairC);
-    b.box(0, 1.8, 0.17, 0.06, 0.08, 0.06, skin);
+    // pelvis, a torso that narrows to the waist, and rounded shoulders
+    b.octo(0, 0.8, 0, 0.36, 0.23, 0.38, 0.24, 0.22, pants);
+    b.octo(0, 0.99, 0, 0.36, 0.22, 0.47, 0.27, 0.5, shirt, { top: false });
+    b.octo(0, 1.49, 0, 0.47, 0.27, 0.36, 0.22, 0.17, shirt);
+    b.box(0, 0.98, 0, 0.39, 0.05, 0.25, '#3a2f28', { noAO: true }); // belt
+    // neck and a head with a jaw, eyes, nose, ears and hair
+    b.octo(0, 1.63, 0.0, 0.12, 0.12, 0.11, 0.11, 0.1, skin, { top: false });
+    b.octo(0, 1.7, 0.005, 0.2, 0.21, 0.26, 0.27, 0.13, skin, { top: false });
+    b.octo(0, 1.83, 0, 0.26, 0.27, 0.25, 0.26, 0.11, skin);
+    b.box(-0.055, 1.82, 0.13, 0.04, 0.035, 0.02, '#1c1814');
+    b.box(0.055, 1.82, 0.13, 0.04, 0.035, 0.02, '#1c1814');
+    b.box(-0.055, 1.865, 0.132, 0.055, 0.018, 0.02, hairC);
+    b.box(0.055, 1.865, 0.132, 0.055, 0.018, 0.02, hairC);
+    b.box(0, 1.775, 0.135, 0.04, 0.055, 0.04, shadeHex(skin, 0.93));
+    b.box(0, 1.735, 0.128, 0.07, 0.015, 0.02, shadeHex(skin, 0.7));
+    b.box(-0.135, 1.79, 0, 0.03, 0.065, 0.05, skin);
+    b.box(0.135, 1.79, 0, 0.03, 0.065, 0.05, skin);
+    b.octo(0, 1.9, -0.01, 0.285, 0.3, 0.25, 0.26, 0.1, hairC);
+    b.box(0, 1.73, -0.125, 0.25, 0.18, 0.05, hairC, { noAO: true });
   }));
   if (opts.hat > 0 && opts.hat < HATS.length) body.add(personPart(`hat${opts.hat}`, (b) => hatPart(b, opts.hat)));
   const limb = (key, fill, x, y) => {
@@ -93,15 +114,17 @@ export function makePerson(opts = {}) {
     body.add(pivot);
     return pivot;
   };
+  // a short sleeve, a bare forearm and a hand
   const arm = (b) => {
-    b.box(0, -0.6, 0, 0.14, 0.6, 0.14, shirt);
-    b.box(0, -0.725, 0, 0.13, 0.13, 0.13, skin);
+    b.octo(0, -0.3, 0, 0.135, 0.135, 0.16, 0.16, 0.32, shirt);
+    b.octo(0, -0.58, 0, 0.1, 0.1, 0.115, 0.115, 0.29, skin, { top: false });
+    b.octo(0, -0.7, 0.005, 0.085, 0.06, 0.11, 0.085, 0.13, skin, { bottom: true });
   };
   // legs bend at the knee so running reads clearly from behind
-  const thigh = (b) => b.box(0, -0.45, 0, 0.17, 0.45, 0.17, pants);
+  const thigh = (b) => b.octo(0, -0.46, 0, 0.15, 0.16, 0.19, 0.2, 0.47, pants);
   const shin = (b) => {
-    b.box(0, -0.4, 0, 0.16, 0.42, 0.16, pants);
-    b.box(0, -0.48, 0.05, 0.18, 0.1, 0.28, '#222');
+    b.octo(0, -0.4, 0, 0.12, 0.13, 0.155, 0.165, 0.42, pants);
+    shoe(b, 0, -0.48);
   };
   const legPart = (x) => {
     const hip = limb(`t${pants}`, thigh, x, 0.9);
@@ -112,8 +135,8 @@ export function makePerson(opts = {}) {
     hip.userData.knee = knee;
     return hip;
   };
-  const armL = limb(`a${shirt}${skin}`, arm, -0.33, 1.64);
-  const armR = limb(`a${shirt}${skin}`, arm, 0.33, 1.64);
+  const armL = limb(`a${shirt}${skin}`, arm, -0.3, 1.63);
+  const armR = limb(`a${shirt}${skin}`, arm, 0.3, 1.63);
   const dummyLeg = () => {
     const hip = new THREE.Group();
     hip.userData.knee = new THREE.Group();
@@ -122,8 +145,8 @@ export function makePerson(opts = {}) {
   // background walkers: one mesh per leg, no knee (five draw calls)
   const simpleLeg = (x) => {
     const hip = limb(`L${pants}`, (b) => {
-      b.box(0, -0.86, 0, 0.17, 0.86, 0.17, pants);
-      b.box(0, -0.93, 0.05, 0.18, 0.1, 0.28, '#222');
+      b.octo(0, -0.86, 0, 0.13, 0.14, 0.18, 0.19, 0.87, pants);
+      shoe(b, 0, -0.93);
     }, x, 0.9);
     hip.userData.knee = new THREE.Group();
     return hip;

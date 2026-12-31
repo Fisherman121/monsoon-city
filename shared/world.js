@@ -683,7 +683,11 @@ export function genChunk(cx, cz) {
       const len = dir === 'h' ? b - a : d - c;
       const n = Math.max(1, Math.round(len / cell));
       const step = len / n;
+      // a wide gateway in the middle of every side, so you can always walk
+      // or ride out of the market to the street
+      const mid = (n - 1) / 2;
       for (let i = 0; i < n; i++) {
+        if (Math.abs(i - mid) < 1) continue;
         const floors = r.int(1, 3);
         const bx = dir === 'h' ? a + step * (i + 0.5) : (a + b) / 2;
         const bz = dir === 'h' ? (c + d) / 2 : c + step * (i + 0.5);

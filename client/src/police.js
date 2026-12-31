@@ -1,7 +1,7 @@
 // Traffic police on painted podiums at the big junctions of the busy parts
 // of town, waving the traffic through and blowing the whistle.
 import * as THREE from 'three';
-import { NCH, chunkOf, chunkInfo, lineCoord, lineHasRoad, groundHeight, hash01 } from '../../shared/world.js';
+import { NCH, chunkOf, chunkInfo, lineHasRoad, groundHeight, hash01, junctionPoint } from '../../shared/world.js';
 import { makePerson } from './models.js';
 
 const BUSY = { cbd: 1, market: 1, old: 1 };
@@ -55,7 +55,7 @@ export class Police {
         if (!BUSY[chunkInfo(kx, kz).type] && !BUSY[chunkInfo(kx - 1, kz - 1).type]) continue;
         if (!lineHasRoad('v', kx, kz) || !lineHasRoad('h', kz, kx)) continue;
         if (hash01(kx, kz, 808) > 0.7) continue;
-        out.push({ key: kx * 64 + kz, x: lineCoord(kx), z: lineCoord(kz) });
+        out.push({ key: kx * 64 + kz, ...junctionPoint(kx, kz) });
       }
     return out;
   }

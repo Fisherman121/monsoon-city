@@ -1,7 +1,7 @@
 // Draws the whole island into one canvas, a few chunks per frame, then the
 // minimap and the big map just crop and scale from it.
 import {
-  HALF, CHUNK, NCH, chunkInfo, chunkMin, coastX, creekZ, creekWidth, lineHasRoad, lineWidth, lineCoord,
+  HALF, CHUNK, NCH, chunkInfo, chunkMin, coastX, creekZ, creekWidth, lineHasRoad, lineWidth, lineCoord, roadPos,
   genChunk, STATIONS, LANDMARKS, COAST_ROAD_OFFSET, terrainHeight, isRailLine,
 } from '../../shared/world.js';
 
@@ -40,17 +40,28 @@ export class MapImage {
           if (!lineHasRoad(axis, kk, c)) continue;
           const w = lineWidth(axis, kk, c);
           const rail = isRailLine(axis, kk) && w === 28;
-          const at = lineCoord(kk);
           const a = chunkMin(c) - w / 2, len = CHUNK + w;
-          g.fillStyle = w >= 18 ? '#f7f3ea' : '#ffffff';
-          const ww = Math.max(1.5, w * k * 1.4);
-          if (axis === 'v') g.fillRect(this.X(at) - ww / 2, this.Z(a), ww, len * k);
-          else g.fillRect(this.X(a), this.Z(at) - ww / 2, len * k, ww);
+          // streets wander, so draw each block-long piece as a short polyline
+          const path = () => {
+            g.beginPath();
+            for (let t = a; t <= a + len + 0.01; t += 16) {
+              const tt = Math.min(t, a + len);
+              const at = roadPos(axis, kk, tt);
+              const px = axis === 'v' ? this.X(at) : this.X(tt);
+              const pz = axis === 'v' ? this.Z(tt) : this.Z(at);
+              if (t === a) g.moveTo(px, pz);
+              else g.lineTo(px, pz);
+            }
+            g.stroke();
+          };
+          g.lineCap = 'butt';
+          g.strokeStyle = w >= 18 ? '#f7f3ea' : '#ffffff';
+          g.lineWidth = Math.max(1.5, w * k * 1.4);
+          path();
           if (rail) {
-            g.fillStyle = '#8a4b3a';
-            const rw = Math.max(1, 3 * k * 1.4);
-            if (axis === 'v') g.fillRect(this.X(at) - rw / 2, this.Z(a), rw, len * k);
-            else g.fillRect(this.X(a), this.Z(at) - rw / 2, len * k, rw);
+            g.strokeStyle = '#8a4b3a';
+            g.lineWidth = Math.max(1, 3 * k * 1.4);
+            path();
           }
         }
       }

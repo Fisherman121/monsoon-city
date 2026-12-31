@@ -2,7 +2,7 @@
 // their own traffic (it isn't synced), which keeps the network light.
 import * as THREE from 'three';
 import {
-  HALF, CHUNK, NCH, chunkOf, lineHasRoad, lineWidth, lineCoord, groundHeight, isRailLine, chunkInfo, genChunk,
+  HALF, CHUNK, NCH, chunkOf, lineHasRoad, lineWidth, lineCoord, roadPos, bendSlope, segOf, segStart, groundHeight, isRailLine, chunkInfo, genChunk,
 } from '../../shared/world.js';
 import { makeVehicle, makePerson, animatePerson, PAINTS, SKIN_TONES, HAIR } from './models.js';
 import { wrapAngle, support } from './physics.js';
@@ -60,7 +60,7 @@ export class Traffic {
       if (Math.abs(px) > HALF - 300 || Math.abs(pz) > HALF - 300) continue;
       const axis = Math.random() < 0.5 ? 'v' : 'h';
       const k = Math.round(((axis === 'v' ? px : pz) + HALF) / CHUNK);
-      const c = chunkOf(axis === 'v' ? pz : px);
+      const c = segOf(axis, k, axis === 'v' ? pz : px);
       if (c < 0 || c >= NCH) continue;
       if (!lineHasRoad(axis, k, c)) continue;
       const w = lineWidth(axis, k, c);
@@ -97,10 +97,13 @@ export class Traffic {
   }
 
   placeOnLine(car) {
-    const at = lineCoord(car.k);
+    const at = roadPos(car.axis, car.k, car.along);
+    // the street wanders, so the heading follows its slope
+    const sl = bendSlope(car.axis, car.k, car.along);
+    const n = Math.hypot(1, sl);
+    const fx = (car.axis === 'v' ? sl * car.dir : car.dir) / n;
+    const fz = (car.axis === 'v' ? car.dir : sl * car.dir) / n;
     // keep left: left of heading (fx,fz) is (fz,-fx)
-    const fx = car.axis === 'v' ? 0 : car.dir;
-    const fz = car.axis === 'v' ? car.dir : 0;
     const lx = fz, lz = -fx;
     car.x = (car.axis === 'v' ? at : car.along) + lx * car.lane;
     car.z = (car.axis === 'v' ? car.along : at) + lz * car.lane;
@@ -108,10 +111,23 @@ export class Traffic {
   }
 
   nextJunction(car) {
-    // the next chunk-edge line crossing ahead
+    // the next real junction ahead (the crossing street may wander, so the
+    // junction is not exactly on the grid line)
     const a = car.along;
-    const kk = car.dir > 0 ? Math.floor((a + HALF) / CHUNK) + 1 : Math.ceil((a + HALF) / CHUNK) - 1;
-    return { kk, at: lineCoord(kk) };
+    let kk = Math.round((a + HALF) / CHUNK);
+    let at = segStart(car.axis, car.k, kk);
+    while ((at - a) * car.dir < -1) {
+      kk += car.dir;
+      at = segStart(car.axis, car.k, kk);
+    }
+    for (let i = 0; i < 2; i++) {
+      const prev = segStart(car.axis, car.k, kk - car.dir);
+      if ((prev - a) * car.dir >= -1) {
+        kk -= car.dir;
+        at = prev;
+      } else break;
+    }
+    return { kk, at };
   }
 
   update(dt, t, weather) {
@@ -319,7 +335,7 @@ export class Traffic {
       if (p.stopT > 0) p.stopT -= dt;
       if (p.flee > 0) p.flee -= dt;
       p.along += p.dir * sp * dt;
-      const at = lineCoord(p.k);
+      const at = roadPos(p.axis, p.k, p.along);
       const x = p.axis === 'v' ? at + p.side : p.along;
       const z = p.axis === 'v' ? p.along : at + p.side;
       // turn back at the end of the block
@@ -374,11 +390,11 @@ export class Traffic {
     const crossK = j.kk;
     const myK = c.k;
     const opts = [];
-    const cNext = chunkOf(j.at + c.dir * 5);
+    const cNext = segOf(c.axis, myK, j.at + c.dir * 5);
     if (cNext >= 0 && cNext < NCH && lineHasRoad(c.axis, myK, cNext)) opts.push('straight', 'straight');
     for (const turnDir of [1, -1]) {
       // the crossing line runs along the other axis; the road leaving us to one side
-      const cc = chunkOf(lineCoord(myK) + turnDir * 5);
+      const cc = segOf(cross, crossK, roadPos(c.axis, myK, j.at) + turnDir * 5);
       if (cc >= 0 && cc < NCH && lineHasRoad(cross, crossK, cc)) opts.push(turnDir);
     }
     if (!opts.length) {
@@ -393,8 +409,9 @@ export class Traffic {
       this.placeOnLine(c);
       return;
     }
-    const w2 = lineWidth(cross, crossK, chunkOf(lineCoord(myK) + pick * 5));
-    const after = { axis: cross, k: crossK, dir: pick, along: lineCoord(myK) + pick * (laneOffset(w2) + 6), lane: laneOffset(w2), w: w2 };
+    const meet = roadPos(c.axis, myK, j.at);
+    const w2 = lineWidth(cross, crossK, segOf(cross, crossK, meet + pick * 5));
+    const after = { axis: cross, k: crossK, dir: pick, along: meet + pick * (laneOffset(w2) + 6), lane: laneOffset(w2), w: w2 };
     const p0 = { x: c.x, z: c.z };
     const tmp = { ...c, ...after };
     this.placeOnLine(tmp);
@@ -430,7 +447,7 @@ export class Traffic {
     if (cart) mesh.add(cartMesh(Math.floor(Math.random() * 3)));
     this.game.scene.add(mesh);
     // start at the real spot (a ped at 0,0 would be culled as far away at once)
-    const at = lineCoord(spot.k);
+    const at = roadPos(spot.axis, spot.k, spot.along);
     const x = spot.axis === 'v' ? at + side : spot.along;
     const z = spot.axis === 'v' ? spot.along : at + side;
     mesh.position.set(x, groundHeight(x, z), z);
